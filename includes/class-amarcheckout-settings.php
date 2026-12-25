@@ -15,7 +15,7 @@ class AmarCheckout_Settings {
 	}
 
 	public static function get( $key = '' ) {
-		$all = array_merge( array( 'base' => 'page', 'noindex' => 0, 'shop_manager' => 1, 'fb' => '', 'ga' => '', 'gmap' => '', 'css' => '', 'js' => '', 'wipe' => 0, 'lead_days' => 60 ), (array) get_option( 'amarco_settings', array() ) );
+		$all = array_merge( array( 'base' => 'page', 'noindex' => 0, 'shop_manager' => 1, 'fb' => '', 'ga' => '', 'gmap' => '', 'css' => '', 'js' => '', 'wipe' => 0, 'lead_days' => 60, 'track' => 1 ), (array) get_option( 'amarco_settings', array() ) );
 		return $key ? $all[ $key ] : $all;
 	}
 
@@ -61,6 +61,7 @@ class AmarCheckout_Settings {
 				$s['shop_manager'] = empty( $in['shop_manager'] ) ? 0 : 1;
 				break;
 			case 'pixels':
+				$s['track'] = empty( $in['track'] ) ? 0 : 1;
 				$s['fb'] = preg_replace( '/\D/', '', $in['fb'] ?? '' );
 				$s['gmap'] = preg_replace( '/[^A-Za-z0-9_-]/', '', $in['gmap'] ?? '' );
 				$s['ga'] = preg_match( '/^(G|AW|GT)-[A-Z0-9-]+$/', strtoupper( trim( $in['ga'] ?? '' ) ) ) ? strtoupper( trim( $in['ga'] ) ) : '';
@@ -202,6 +203,11 @@ class AmarCheckout_Settings {
 				$switch( 'shop_manager', 'Shop managers can use AmarCheckout', 'They can edit flows and see orders and incomplete orders. Administrators always have access.' );
 				break;
 			case 'pixels':
+				$found = AmarCheckout_Track::found();
+				$switch( 'track', 'Work with tracking plugins', 'Pixel Cat, PixelYourSite and other tracking plugins see your order form as the WooCommerce checkout, with the preselected package. The thank you page always counts as the order page.' );
+				if ( $found ) {
+					echo '<div class="ac-note' . ( $s['fb'] ? '' : ' ok' ) . '">Found on this site: ' . esc_html( implode( ', ', $found ) ) . '. ' . ( $s['fb'] ? 'If it also has your Meta Pixel, empty the Pixel ID below. Otherwise purchases can count twice.' : 'Leave the Pixel ID below empty if that plugin already has it.' ) . '</div>';
+				}
 				echo '<div class="ac-f"><label for="ac-fb">Facebook (Meta) Pixel ID</label><input type="text" inputmode="numeric" id="ac-fb" name="set[fb]" value="' . esc_attr( $s['fb'] ) . '" placeholder="123456789012345"><small>Sends PageView, InitiateCheckout and Purchase from your steps. Leave this empty if another plugin such as Pixel Cat or PixelYourSite already does it, or every purchase counts twice.</small></div>';
 				echo '<div class="ac-f"><label for="ac-ga">Google tag ID</label><input type="text" id="ac-ga" name="set[ga]" value="' . esc_attr( $s['ga'] ) . '" placeholder="G-XXXXXXX"><small>Sends page views and purchases to Google Analytics.</small></div>';
 				echo '<div class="ac-f"><label for="ac-gmap">Google Address Autocomplete: API key</label><div class="ac-slugrow"><input type="text" id="ac-gmap" name="set[gmap]" value="' . esc_attr( $s['gmap'] ) . '" placeholder="AIza..." spellcheck="false" autocomplete="off"><button type="button" class="ac-btn ac-maptest" data-key="' . esc_attr( $s['gmap'] ) . '">Test key</button></div><small class="ac-mapresult" role="status"></small><small>In Google Cloud, turn on billing, then enable <b>Maps JavaScript API</b> and <b>Places API (New)</b>. Limit the key to this website: <code>' . esc_html( wp_parse_url( home_url(), PHP_URL_HOST ) ) . '/*</code>, because visitors can see it. Then turn it on in each flow under Checkout Form, Form Settings.</small></div>';
