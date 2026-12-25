@@ -131,6 +131,7 @@ class AmarCheckout_Checkout {
 			'multi'    => $multi,
 			'bdPhone'  => (bool) $flow['bd_phone'],
 			'capture'  => (bool) $flow['capture'],
+			'remember' => (bool) $flow['remember'],
 			'freeMin'  => ! $flow['own_ship'] || '' === $flow['free_min'] ? null : (float) $flow['free_min'],
 			'offers'   => array_map( function ( $o ) { return array( 'name' => $o['name'], 'amount' => $o['amount'], 'free' => (bool) $o['free_ship'] ); }, $offers ),
 			'bump'     => $bump ? array( 'name' => $bump['name'], 'amount' => $bump['amount'] ) : null,
@@ -256,7 +257,7 @@ class AmarCheckout_Checkout {
 	private static function field( $uid, $f ) {
 		$id    = $uid . '-' . $f['key'];
 		$star  = $f['req'] ? ' <i>*</i>' : '';
-		$auto  = array( 'name' => 'name', 'phone' => 'tel', 'address' => 'street-address', 'email' => 'email' );
+		$auto  = array( 'name' => 'name', 'phone' => 'tel', 'address' => 'street-address', 'email' => 'email', 'district' => 'address-level1' );
 		$attr  = 'id="' . esc_attr( $id ) . '" name="' . esc_attr( $f['name'] ) . '"' . ( $f['req'] ? ' aria-required="true"' : '' );
 		$text  = $attr . ' autocomplete="' . ( $auto[ $f['key'] ] ?? 'off' ) . '" placeholder="' . esc_attr( $f['ph'] ) . '"';
 		$class = 'of-field' . ( $f['half'] ? ' of-half' : '' );

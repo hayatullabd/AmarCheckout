@@ -159,7 +159,7 @@
 		root.dataset.ready = '1';
 		var d = JSON.parse(root.dataset.amarco), form = root.querySelector('form'),
 			btn = form.querySelector('.of-btn'), err = form.querySelector('.of-error'), sum = form.querySelector('.of-summary'),
-			sticky = root.querySelector('.of-sticky'), nonce = '', id = rid(), total = 0, busy = false, timer, coupon = null, wait = Promise.resolve(), asked = 0, started = false, ordered = false, saved = '';
+			sticky = root.querySelector('.of-sticky'), nonce = '', id = rid(), total = 0, busy = false, timer, coupon = null, wait = Promise.resolve(), asked = 0, started = false, ordered = false, touched = false, saved = '';
 
 		function money(n) {
 			var dec = Math.abs(n - Math.round(n)) < 0.001 ? 0 : d.money.dec, p = n.toFixed(dec).split('.');
@@ -334,12 +334,15 @@
 			}
 			if (!b) { return; }
 			var i = b.parentNode.querySelector('input');
+			touched = true;
 			i.value = Math.min(50, Math.max(1, (parseInt(i.value, 10) || 1) + parseInt(b.dataset.step, 10)));
 			draw();
+			keep();
 			recheck();
 		});
 		form.addEventListener('change', function (e) {
 			draw();
+			keep();
 			if (/^(offer|bump)/.test(e.target.name)) { recheck(); } else if (e.target.name === 'district') { rates(); }
 		});
 		if (d.maps) { suggest(form, d.maps); }
@@ -355,13 +358,59 @@
 		form.addEventListener('input', function () {
 			if (!err.hidden) { clear(); }
 			if (!started) { started = true; document.dispatchEvent(new CustomEvent('amarco:start', { detail: { value: total } })); }
-			if (!d.capture) { return; }
+			touched = true;
 			clearTimeout(timer);
-			timer = setTimeout(function () { lead(); }, 1000);
+			timer = setTimeout(function () { keep(); lead(); }, 1000);
 		});
+		/* What is typed stays after a refresh (this tab), and the customer's own details for the next visit (this browser). */
+		var ME = ['name', 'phone', 'address', 'district', 'email'], tabKey = 'amarco_f_' + d.id;
+		function keep() {
+			if (!touched || ordered) { return; }
+			var f = {}, me = {}, q = {};
+			d.fields.forEach(function (x) {
+				var e = form.elements[x.n];
+				if (!e) { return; }
+				f[x.n] = x.type === 'checkbox' ? (e.checked ? '1' : '') : e.value;
+				if (ME.indexOf(x.n) > -1) { me[x.n] = f[x.n]; }
+			});
+			form.querySelectorAll('[name^="qty["]').forEach(function (e) { q[e.name] = e.value; });
+			store(tabKey, JSON.stringify({ f: f, q: q, on: Array.from(form.querySelectorAll('[name="offer[]"]:checked,[name=shipping]:checked,[name=bump]:checked,[name=payment_method]:checked')).map(function (e) { return [e.name, e.value]; }) }));
+			try {
+				if (d.remember) { localStorage.setItem('amarco_me', JSON.stringify({ t: Date.now(), f: Object.assign(recall(), me) })); } else { localStorage.removeItem('amarco_me'); }
+			} catch (e) {}
+		}
+		function recall() {
+			try {
+				var m = JSON.parse(localStorage.getItem('amarco_me'));
+				return m && m.f && Date.now() - m.t < 7776e6 ? m.f : {};
+			} catch (e) { return {}; }
+		}
+		function fill(vals) {
+			d.fields.forEach(function (x) {
+				var e = form.elements[x.n], v = vals[x.n];
+				// Never over something the browser or the customer already filled in.
+				if (!e || typeof v !== 'string' || !v) { return; }
+				if (x.type === 'checkbox') { e.checked = true; } else if (!e.value) { e.value = v; if (e.tagName === 'SELECT' && e.selectedIndex < 0) { e.value = ''; } }
+			});
+		}
+		function restore() {
+			var s = null;
+			try { s = JSON.parse(store(tabKey)); } catch (e) {}
+			if (s && s.f && Array.isArray(s.on)) {
+				fill(s.f);
+				var picks = s.on.filter(function (p) { return p[0] === 'offer[]'; }).map(function (p) { return p[1]; });
+				var boxes = Array.from(form.querySelectorAll('[name="offer[]"]'));
+				if (boxes.some(function (e) { return !e.disabled && picks.indexOf(e.value) > -1; })) { boxes.forEach(function (e) { e.checked = !e.disabled && picks.indexOf(e.value) > -1; }); }
+				form.querySelectorAll('[name=shipping],[name=bump],[name=payment_method]').forEach(function (e) {
+					if (s.on.some(function (p) { return p[0] === e.name && p[1] === e.value; })) { e.checked = true; }
+				});
+				form.querySelectorAll('[name^="qty["]').forEach(function (e) { var n = parseInt(s.q && s.q[e.name], 10); if (n > 0 && n <= 50) { e.value = n; } });
+			}
+			if (d.remember) { fill(recall()); }
+		}
 		// Saves what is typed so far. Leaving the page or switching to another app counts too.
 		function lead(leaving) {
-			if (!d.capture || busy || ordered || !phoneOk()) { return; }
+			if (!d.capture || !touched || busy || ordered || !phoneOk()) { return; } // Details filled in from last time are no new lead.
 			var x = new FormData(form), now = JSON.stringify(Array.from(x.entries()).filter(function (v) { return typeof v[1] === 'string'; }));
 			if (now === saved) { return; }
 			saved = now;
@@ -374,8 +423,8 @@
 			send('lead', x).then(function (r) { if (!r || !r.success) { saved = ''; } }).catch(function () { saved = ''; });
 		}
 		form.addEventListener('change', function (e) { if (d.fields.some(function (f) { return f.n === e.target.name; })) { lead(); } });
-		window.addEventListener('pagehide', function () { lead(true); });
-		document.addEventListener('visibilitychange', function () { if (document.hidden) { lead(true); } });
+		window.addEventListener('pagehide', function () { keep(); lead(true); });
+		document.addEventListener('visibilitychange', function () { if (document.hidden) { keep(); lead(true); } });
 		form.addEventListener('submit', function (e) {
 			e.preventDefault();
 			if (busy) { return; }
@@ -405,7 +454,9 @@
 					return;
 				}
 				id = rid();
+				keep();
 				ordered = true;
+				store(tabKey, ''); // The next order starts clean; name and address stay remembered.
 				var next = function () { location.href = r.data.redirect; };
 				if (r.data.upsell) { upsell(r.data.upsell, next); } else { next(); }
 			}).catch(function () {
@@ -424,6 +475,7 @@
 		}
 		var p = new FormData(), seen = 'amarco_v_' + d.id;
 		if (!store(seen)) { p.set('view', 1); store(seen, '1'); }
+		restore();
 		send('ping', p).then(function (r) { if (r && r.success) { nonce = r.data.nonce; } }).catch(function () {}).then(recheck);
 		draw();
 	}

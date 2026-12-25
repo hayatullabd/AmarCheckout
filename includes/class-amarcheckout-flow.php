@@ -33,6 +33,7 @@ class AmarCheckout_Flow {
 			'free_min'      => array( 'price', '', 'Free delivery above', 'Leave empty to turn off.' ),
 			'bd_phone'      => array( 'check', 1, 'Accept only valid Bangladesh mobile numbers', 'Bangla digits and +88 are converted automatically.' ),
 			'block_hours'   => array( 'int', 0, 'Block repeat orders from the same phone for (hours)', '0 = off.' ),
+			'remember'      => array( 'check', 1, 'Remember customer details', 'Kept only in the customer\'s own browser for 90 days: name, phone, address, district and email fill in by themselves next time. Off: only a page refresh is covered.' ),
 			'capture'       => array( 'check', 1, 'Save incomplete orders', 'Stores name, phone and address when a visitor types a valid phone number but does not order.' ),
 			'heading'       => array( 'text_empty', 'অর্ডার করতে নিচের ফর্মটি পূরণ করুন', 'Form heading', 'Empty = no heading.' ),
 			'subheading'    => array( 'textarea', '', 'Text under the heading', '' ),
