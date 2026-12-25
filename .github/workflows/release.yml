@@ -1,0 +1,57 @@
+# Publishes a release when the version in amarcheckout.php is new.
+# Every site with AmarCheckout installs a published release within about an hour.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read and check the version
+        id: v
+        run: |
+          set -euo pipefail
+          head=$(sed -n 's/^ \* Version: *//p' amarcheckout.php | tr -d '\r ')
+          code=$(sed -n "s/^define( 'AMARCHECKOUT_VERSION', '\(.*\)' );.*/\1/p" amarcheckout.php | tr -d '\r ')
+          echo "$head" | grep -Eq '^[0-9]+(\.[0-9]+){1,3}$'
+          if [ "$head" != "$code" ]; then echo "::error::Version $head and AMARCHECKOUT_VERSION $code differ."; exit 1; fi
+          echo "version=$head" >> "$GITHUB_OUTPUT"
+          if gh release view "v$head" >/dev/null 2>&1; then
+            echo "new=no" >> "$GITHUB_OUTPUT"
+            echo "v$head is already released."
+          else
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the PHP and JavaScript files
+        if: steps.v.outputs.new == 'yes'
+        run: |
+          set -euo pipefail
+          find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+          for f in assets/*.js; do node --check "$f"; done
+
+      - name: Make the zip
+        if: steps.v.outputs.new == 'yes'
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/out/amarcheckout
+          git archive HEAD amarcheckout.php uninstall.php readme.txt includes assets | tar -x -C /tmp/out/amarcheckout
+          cd /tmp/out && zip -qr amarcheckout.zip amarcheckout && unzip -l amarcheckout.zip
+
+      - name: Publish
+        if: steps.v.outputs.new == 'yes'
+        run: gh release create "v${{ steps.v.outputs.version }}" /tmp/out/amarcheckout.zip --target "$GITHUB_SHA" --title "AmarCheckout ${{ steps.v.outputs.version }}" --generate-notes --latest
