@@ -60,6 +60,25 @@ class AmarCheckout_Leads {
 		$wpdb->update( self::table(), array( 'status' => 'converted', 'updated_at' => gmdate( 'Y-m-d H:i:s' ) ), array( 'flow_id' => $flow_id, 'phone' => $phone ) );
 	}
 
+	/** Old contact details are not kept for ever. Runs once a day. */
+	public static function schedule() {
+		if ( ! wp_next_scheduled( 'amarco_clean' ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'amarco_clean' );
+		}
+	}
+
+	public static function unschedule() {
+		wp_clear_scheduled_hook( 'amarco_clean' );
+	}
+
+	public static function clean() {
+		global $wpdb;
+		$days = (int) AmarCheckout_Settings::get( 'lead_days' );
+		if ( $days > 0 ) {
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table() . ' WHERE updated_at < %s', gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) ) );
+		}
+	}
+
 	public static function open_count() {
 		global $wpdb;
 		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::table() . " WHERE status='open'" );

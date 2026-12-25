@@ -195,6 +195,9 @@ class AmarCheckout_Checkout {
 			<div class="of-cols">
 				<div class="of-main">
 					<?php
+					if ( $flow['remember'] ) {
+						echo '<p class="of-filled" hidden><span>' . esc_html( $t['filled'] ) . '</span> <button type="button">' . esc_html( $t['unfill'] ) . '</button></p>';
+					}
 					echo '<div class="of-fields">';
 					foreach ( $fields as $f ) {
 						self::field( $uid, $f );

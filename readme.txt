@@ -1,7 +1,7 @@
 === AmarCheckout ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 1.14.0
+Stable tag: 1.15.0
 License: GPLv2 or later
 
 One-page order forms for WooCommerce landing pages.
@@ -21,5 +21,5 @@ One-page order forms for WooCommerce landing pages.
 
 == Notes ==
 * Orders are normal WooCommerce orders. Each flow has its own thank you page on the normal WooCommerce thank you URL, so tracking plugins keep working there.
-* Incomplete orders store personal data. Mention it in your privacy policy and delete old entries.
+* Incomplete orders store personal data. Mention it in your privacy policy. They are deleted after 60 days (AmarCheckout, Settings, General).
 * Deleting the plugin removes flows and incomplete orders, never WooCommerce orders.

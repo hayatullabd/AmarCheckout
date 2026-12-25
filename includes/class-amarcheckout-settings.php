@@ -15,7 +15,7 @@ class AmarCheckout_Settings {
 	}
 
 	public static function get( $key = '' ) {
-		$all = array_merge( array( 'base' => 'page', 'noindex' => 0, 'shop_manager' => 1, 'fb' => '', 'ga' => '', 'gmap' => '', 'css' => '', 'js' => '', 'wipe' => 0 ), (array) get_option( 'amarco_settings', array() ) );
+		$all = array_merge( array( 'base' => 'page', 'noindex' => 0, 'shop_manager' => 1, 'fb' => '', 'ga' => '', 'gmap' => '', 'css' => '', 'js' => '', 'wipe' => 0, 'lead_days' => 60 ), (array) get_option( 'amarco_settings', array() ) );
 		return $key ? $all[ $key ] : $all;
 	}
 
@@ -46,7 +46,8 @@ class AmarCheckout_Settings {
 		$msg = 'saved';
 		switch ( $tab ) {
 			case 'general':
-				$s['noindex'] = empty( $in['noindex'] ) ? 0 : 1;
+				$s['noindex']   = empty( $in['noindex'] ) ? 0 : 1;
+				$s['lead_days'] = min( 3650, absint( $in['lead_days'] ?? 60 ) );
 				break;
 			case 'permalink':
 				$base = sanitize_title( $in['base'] ?? '' );
@@ -189,6 +190,7 @@ class AmarCheckout_Settings {
 		switch ( $tab ) {
 			case 'general':
 				$switch( 'noindex', 'Disallow search engines from indexing steps', 'Google will not show your checkout pages. Thank you pages are never indexed.' );
+				echo '<div class="ac-f"><label for="ac-leaddays">Delete incomplete orders after (days)</label><input type="number" min="0" max="3650" id="ac-leaddays" name="set[lead_days]" value="' . (int) $s['lead_days'] . '"><small>Counted from the last time the customer was seen. 0 = never. WooCommerce orders are not touched.</small></div>';
 				break;
 			case 'permalink':
 				echo '<div class="ac-f"><label for="ac-base">Step base</label><div class="ac-slug"><span>' . esc_html( home_url( '/' ) ) . '</span><input type="text" id="ac-base" name="set[base]" value="' . esc_attr( $s['base'] ) . '" spellcheck="false" required><span>/your-slug/</span></div><small>Every checkout page and thank you page uses this. Old links send visitors to the new ones, so running ads keep working.</small></div>';
