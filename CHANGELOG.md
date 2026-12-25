@@ -1,0 +1,66 @@
+# Changelog
+
+Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [1.19.0] - 2026-12-26
+
+### Added
+- Limits for orders, incomplete orders and coupon attempts from one connection.
+- Daily check of the plugin's own files, with one button to restore the originals.
+- Updates are refused when the zip does not match its file list.
+
+### Changed
+- Only administrators can add JavaScript or import page designs.
+- Fewer database queries on the order form, dashboard, flow list and analytics, and new indexes for large stores.
+
+### Fixed
+- Malformed admin or import data no longer causes a PHP error.
+- An incomplete order that already became an order can no longer be marked as handled.
+
+## [1.18.0] - 2026-12-25
+
+### Added
+- New thank you page with animation, next steps and a button to copy the order number.
+
+## [1.17.0] - 2026-12-25
+
+### Added
+- Tracking plugins see the order form as the WooCommerce checkout.
+
+## [1.16.0] - 2026-12-25
+
+### Added
+- Complete an incomplete order on the phone and turn it into a WooCommerce order.
+
+## [1.15.1] - 2026-12-25
+
+### Removed
+- Link that cleared remembered customer details.
+
+## [1.15.0] - 2026-12-25
+
+### Added
+- Old incomplete orders are deleted automatically, after 60 days by default.
+
+## [1.14.0] - 2026-12-25
+
+### Added
+- The form survives a refresh, and customer details fill in on the next visit.
+
+## [1.13.1] - 2026-12-25
+
+### Fixed
+- Incomplete orders are saved again for numbers that ordered before, and when the visitor leaves quickly.
+
+## [1.13.0] - 2026-12-25
+
+### Added
+- First public release, with automatic updates from GitHub Releases.
+
+[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.19.0...HEAD
+[1.19.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.0
+[1.18.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.18.0
+[1.17.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.17.0
+[1.13.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.13.0

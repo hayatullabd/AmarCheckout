@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the flow ...
+        2. Choose ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: AmarCheckout version
+      placeholder: 1.19.0
+    validations:
+      required: true
+  - type: input
+    id: stack
+    attributes:
+      label: WordPress, WooCommerce and PHP versions
+      placeholder: WordPress 6.8, WooCommerce 10.3, PHP 8.2
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Theme, cache plugin, errors
+      description: Remove customer names, phone numbers and keys before you paste logs or screenshots.

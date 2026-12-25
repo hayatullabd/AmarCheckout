@@ -1,0 +1,4 @@
+# Line endings must never change: checksums.json lists the exact bytes of every file.
+* text=auto eol=lf
+*.png binary
+*.woff2 binary
