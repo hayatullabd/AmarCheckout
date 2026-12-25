@@ -1,0 +1,862 @@
+<?php
+defined( 'ABSPATH' ) || exit;
+
+/** AmarCheckout's own admin screens. */
+class AmarCheckout_Admin {
+
+	const CAP = AmarCheckout_Settings::CAP;
+
+	private static $flow = array();
+
+	public static function init() {
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ), 20 );
+		add_action( 'in_admin_header', array( __CLASS__, 'quiet' ), 1000 );
+		add_action( 'wp_ajax_amarco_save', array( __CLASS__, 'ajax_save' ) );
+		add_action( 'wp_ajax_amarco_status', array( __CLASS__, 'ajax_status' ) );
+		add_filter( 'plugin_action_links_' . plugin_basename( AMARCHECKOUT_FILE ), function ( $l ) {
+			return array( '<a href="' . esc_url( AmarCheckout_Admin::url() ) . '">Flows</a>' ) + $l;
+		} );
+		if ( get_option( 'amarco_db' ) !== AMARCHECKOUT_VERSION ) {
+			AmarCheckout_Leads::install();
+		}
+	}
+
+	public static function url( $args = array() ) {
+		return add_query_arg( $args, admin_url( 'admin.php?page=amarcheckout-flows' ) );
+	}
+
+	private static function screen() {
+		$p = isset( $_GET['page'] ) && is_string( $_GET['page'] ) ? $_GET['page'] : ''; // phpcs:ignore
+		return in_array( $p, array( 'amarcheckout', 'amarcheckout-flows', 'amarcheckout-analytics', 'amarcheckout-leads', 'amarcheckout-settings', 'amarcheckout-import' ), true ) ? $p : '';
+	}
+
+	public static function menu() {
+		$n     = AmarCheckout_Leads::open_count();
+		$badge = $n ? ' <span class="awaiting-mod">' . $n . '</span>' : '';
+		add_menu_page( 'AmarCheckout', 'AmarCheckout', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ), 'dashicons-cart', 56 );
+		add_submenu_page( 'amarcheckout', 'AmarCheckout', 'Dashboard', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ) );
+		add_submenu_page( 'amarcheckout', 'Flows', 'Flows', self::CAP, 'amarcheckout-flows', array( __CLASS__, 'page' ) );
+		add_submenu_page( 'amarcheckout', 'Analytics', 'Analytics', self::CAP, 'amarcheckout-analytics', array( __CLASS__, 'page' ) );
+		add_submenu_page( 'amarcheckout', 'Incomplete orders', 'Incomplete orders' . $badge, self::CAP, 'amarcheckout-leads', array( __CLASS__, 'page' ) );
+		add_submenu_page( 'amarcheckout', 'Settings', 'Settings', 'manage_options', 'amarcheckout-settings', array( __CLASS__, 'page' ) );
+		add_submenu_page( 'amarcheckout', 'Import a flow', 'Import', self::CAP, 'amarcheckout-import', array( __CLASS__, 'page' ) );
+	}
+
+	/** Notices of other plugins would break the layout, so they stay on the other screens. */
+	public static function quiet() {
+		if ( self::screen() ) {
+			remove_all_actions( 'admin_notices' );
+			remove_all_actions( 'all_admin_notices' );
+			add_filter( 'admin_footer_text', '__return_empty_string', 99 );
+			add_filter( 'update_footer', '__return_empty_string', 99 );
+		}
+	}
+
+	public static function assets() {
+		if ( ! self::screen() ) {
+			return;
+		}
+		wp_enqueue_style( 'woocommerce_admin_styles' );
+		wp_enqueue_style( 'amarco-admin', AMARCHECKOUT_URL . 'assets/admin.css', array(), AMARCHECKOUT_VERSION );
+		wp_enqueue_script( 'amarco-admin', AMARCHECKOUT_URL . 'assets/admin.js', array( 'jquery', 'jquery-ui-sortable', 'wc-enhanced-select' ), AMARCHECKOUT_VERSION, true );
+		wp_localize_script( 'amarco-admin', 'amarcoAdmin', array( 'nonce' => wp_create_nonce( 'amarco_admin' ) ) );
+	}
+
+	/* ---------- small building blocks ---------- */
+
+	public static function icon( $name ) {
+		$p = array(
+			'steps'   => '<rect x="4" y="3" width="16" height="6" rx="1.5"/><rect x="4" y="15" width="16" height="6" rx="1.5"/><path d="M12 9v6"/>',
+			'box'     => '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+			'form'    => '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h4M7 17h7"/>',
+			'truck'   => '<path d="M2 6h12v10H2zM14 10h4l4 3.5V16h-8"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+			'brush'   => '<path d="M20 4L10 14M7 13a4 4 0 0 0-3 4c0 2-1 3-1 3s6 1 8-2a3.500 3.500 0 0 0-1-5"/>',
+			'plus'    => '<path d="M12 5v14M5 12h14"/>',
+			'plusbox' => '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8.500v7M8.500 12h7"/>',
+			'up'      => '<path d="M4 16l6-6 4 4 6-7M15 7h5v5"/>',
+			'check'   => '<circle cx="12" cy="12" r="9"/><path d="M8 12.500l3 3 5-6"/>',
+			'text'    => '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
+			'gear'    => '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>',
+			'cart'    => '<path d="M3 4h2.500l2 11h10l2-8H6.500"/><circle cx="9" cy="19" r="1.600"/><circle cx="16" cy="19" r="1.600"/>',
+			'eye'     => '<path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="2.800"/>',
+			'pen'     => '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+			'back'    => '<path d="M15 5l-7 7 7 7"/>',
+			'grip'    => '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
+			'phone'   => '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+			'desktop' => '<rect x="3" y="4" width="18" height="12" rx="1.500"/><path d="M9 20h6M12 16v4"/>',
+			'dots'    => '<circle cx="12" cy="5" r="1.200"/><circle cx="12" cy="12" r="1.200"/><circle cx="12" cy="19" r="1.200"/>',
+			'link'    => '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
+			'user'    => '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>',
+			'code'    => '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>',
+			'grid'    => '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+			'cog'     => '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200"/>',
+			'ring'    => '<circle cx="12" cy="12" r="9"/>',
+			'chart'   => '<path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/>',
+			'search'  => '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.500-4.500"/>',
+			'import'  => '<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>',
+			'down'    => '<path d="M6 9l6 6 6-6"/>',
+		);
+		return '<svg class="ac-i" viewBox="0 0 24 24" aria-hidden="true">' . $p[ $name ] . '</svg>';
+	}
+
+	private static function switcher( $name, $on, $label, $attr = '' ) {
+		return '<label class="ac-switch"><input type="checkbox" value="1"' . ( $name ? ' name="' . esc_attr( $name ) . '"' : '' ) . checked( $on, true, false ) . ' ' . $attr . '><i></i><span>' . esc_html( $label ) . '</span></label>';
+	}
+
+	private static function product_select( $name, $id, $hint = 'Search a product' ) {
+		$p = $id ? wc_get_product( $id ) : null;
+		return '<select class="wc-product-search" style="width:100%" name="' . esc_attr( $name ) . '" data-placeholder="' . esc_attr( $hint ) . '" data-action="woocommerce_json_search_products_and_variations" data-allow_clear="true">'
+			. ( $p ? '<option value="' . (int) $id . '" selected>' . esc_html( wp_strip_all_tags( $p->get_formatted_name() ) ) . '</option>' : '' ) . '</select>';
+	}
+
+	/** One setting from the schema. */
+	private static function field( $k, $wide = true ) {
+		$def   = AmarCheckout_Flow::schema()[ $k ];
+		$v     = self::$flow[ $k ];
+		$name  = "amarco[$k]";
+		$id    = "ac-$k";
+		$help  = $def[3] ? '<small>' . esc_html( $def[3] ) . '</small>' : '';
+		if ( 'check' === $def[0] ) {
+			echo '<div class="ac-f ac-f-switch">' . self::switcher( $name, (bool) $v, $def[2] ) . $help . '</div>'; // phpcs:ignore
+			return;
+		}
+		$base = 'id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '"';
+		switch ( $def[0] ) {
+			case 'css':
+			case 'js':
+				$lock = 'js' === $def[0] && ! current_user_can( 'unfiltered_html' );
+				$in   = "<textarea class='ac-codebox' rows='8' spellcheck='false' $base" . ( $lock ? ' readonly' : '' ) . '>' . esc_textarea( $v ) . '</textarea>';
+				break;
+			case 'textarea':
+				$in = "<textarea rows='3' $base>" . esc_textarea( $v ) . '</textarea>';
+				break;
+			case 'select':
+				$in = '<div class="ac-seg" role="radiogroup">';
+				foreach ( $def[4] as $ov => $ol ) {
+					$in .= '<label><input type="radio" name="' . esc_attr( $name ) . '" value="' . esc_attr( $ov ) . '" ' . checked( $v, $ov, false ) . '><span>' . esc_html( $ol ) . '</span></label>';
+				}
+				$in .= '</div>';
+				break;
+			case 'product':
+				$in = self::product_select( $name, $v );
+				break;
+			case 'color':
+				$show = $v ? $v : self::$flow['accent'];
+				$in   = '<div class="ac-color"><input type="color" value="' . esc_attr( $show ) . '" aria-label="' . esc_attr( $def[2] ) . '"><input type="text" ' . $base . ' value="' . esc_attr( $v ) . '" maxlength="7" placeholder="' . ( $def[1] ? esc_attr( $def[1] ) : 'Same as main' ) . '"></div>';
+				break;
+			case 'int':
+				$in = isset( $def[4] )
+					? '<div class="ac-range"><input type="range" min="' . (int) $def[4][0] . '" max="' . (int) $def[4][1] . '" value="' . (int) $v . '" aria-label="' . esc_attr( $def[2] ) . '"><input type="number" min="' . (int) $def[4][0] . '" max="' . (int) $def[4][1] . "\" $base value='" . (int) $v . "'></div>"
+					: "<input type='number' min='0' $base value='" . (int) $v . "'>";
+				break;
+			case 'num':
+				$in = "<input type='number' min='0' step='any' $base value='" . esc_attr( $v ) . "'>";
+				break;
+			case 'price':
+				$in = '<div class="ac-money"><b>' . esc_html( html_entity_decode( get_woocommerce_currency_symbol() ) ) . "</b><input type='number' min='0' step='any' $base value='" . esc_attr( $v ) . "'></div>";
+				break;
+			default:
+				$in = '<input type="' . ( 'url' === $def[0] ? 'url' : 'text' ) . "\" $base value='" . esc_attr( $v ) . "'>";
+		}
+		echo '<div class="ac-f' . ( $wide ? '' : ' ac-half' ) . '"><label for="' . esc_attr( $id ) . '">' . esc_html( $def[2] ) . '</label>' . $in . $help . '</div>'; // phpcs:ignore
+	}
+
+	private static function card( $title, $hint, $body ) {
+		echo '<section class="ac-card"><header><h3>' . esc_html( $title ) . '</h3>' . ( $hint ? '<p>' . esc_html( $hint ) . '</p>' : '' ) . '</header><div class="ac-body">';
+		$body();
+		echo '</div></section>';
+	}
+
+	private static function fields_of( $keys, $half = false ) {
+		foreach ( $keys as $k ) {
+			self::field( $k, ! $half );
+		}
+	}
+
+	private static function stat( $label, $value, $title = '' ) {
+		return '<div class="ac-stat"' . ( $title ? ' title="' . esc_attr( $title ) . '"' : '' ) . '><span>' . esc_html( $label ) . '</span><b>' . esc_html( $value ) . '</b></div>';
+	}
+
+	public static function rate( $part, $all ) {
+		return $all > 0 ? round( $part / $all * 100, 1 ) . '%' : '-';
+	}
+
+	public static function days() {
+		$d = absint( $_GET['days'] ?? 0 ); // phpcs:ignore
+		return in_array( $d, array( 1, 7, 30, 90 ), true ) ? $d : 0;
+	}
+
+	public static function range_tabs( $base, $now ) {
+		$h = '<nav class="ac-ranges" aria-label="Period">';
+		foreach ( array( 1 => 'Today', 7 => '7 days', 30 => '30 days', 90 => '90 days', 0 => 'All' ) as $d => $l ) {
+			$h .= '<a href="' . esc_url( add_query_arg( 'days', $d, $base ) ) . '"' . ( $now === $d ? ' aria-current="true"' : '' ) . '>' . $l . '</a>';
+		}
+		return $h . '</nav>';
+	}
+
+	/* ---------- frame ---------- */
+
+	public static function page() {
+		$screen = self::screen();
+		$id     = in_array( $screen, array( 'amarcheckout', 'amarcheckout-flows' ), true ) ? absint( $_GET['flow'] ?? 0 ) : 0; // phpcs:ignore
+		$edit   = $id && 'amarco' === get_post_type( $id ) && 'trash' !== get_post_status( $id );
+		$on     = $edit || 'amarcheckout-import' === $screen ? 'amarcheckout-flows' : $screen;
+		$n      = AmarCheckout_Leads::open_count();
+		echo '<div class="ac"><h1 class="screen-reader-text">AmarCheckout</h1><div class="wp-header-end"></div>';
+		echo '<header class="ac-top"><a class="ac-logo" href="' . esc_url( admin_url( 'admin.php?page=amarcheckout' ) ) . '">' . self::icon( 'cart' ) . '<span>AmarCheckout</span></a><nav aria-label="AmarCheckout">'; // phpcs:ignore
+		$menu = array( 'amarcheckout' => 'Dashboard', 'amarcheckout-flows' => 'Flows', 'amarcheckout-analytics' => 'Analytics', 'amarcheckout-leads' => 'Incomplete orders' ) + ( current_user_can( 'manage_options' ) ? array( 'amarcheckout-settings' => 'Settings' ) : array() );
+		foreach ( $menu as $p => $l ) {
+			echo '<a href="' . esc_url( admin_url( 'admin.php?page=' . $p ) ) . '"' . ( $p === $on ? ' aria-current="page"' : '' ) . '>' . esc_html( $l ) . ( 'amarcheckout-leads' === $p && $n ? '<em>' . (int) $n . '</em>' : '' ) . '</a>';
+		}
+		echo '</nav><span class="ac-ver">v' . esc_html( AMARCHECKOUT_VERSION ) . '</span></header>';
+		if ( 'amarcheckout-settings' === $screen ) {
+			AmarCheckout_Settings::screen();
+		} elseif ( $edit ) {
+			self::editor( $id );
+		} else {
+			echo '<main class="ac-main">';
+			switch ( $screen ) {
+				case 'amarcheckout-flows':
+					self::flows();
+					break;
+				case 'amarcheckout-analytics':
+					AmarCheckout_Reports::analytics();
+					break;
+				case 'amarcheckout-leads':
+					self::leads();
+					break;
+				case 'amarcheckout-import':
+					self::import_page();
+					break;
+				default:
+					AmarCheckout_Reports::dashboard();
+			}
+			echo '</main>';
+			self::new_dialog();
+		}
+		echo '<div class="ac-toast" role="status" aria-live="polite"></div></div>';
+	}
+
+	/* ---------- flow list ---------- */
+
+	public static function new_dialog() {
+		?>
+		<dialog class="ac-dialog" id="ac-new"><form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="amarco_new"><?php wp_nonce_field( 'amarco_new' ); ?>
+			<h2>New flow</h2>
+			<div class="ac-f"><label for="ac-new-t">Name</label><input type="text" id="ac-new-t" name="title" placeholder="e.g. খেজুর গুড়" autofocus></div>
+			<div class="ac-f"><label>Product to sell</label><?php echo self::product_select( 'product', 0 ); // phpcs:ignore ?><small>You can add more packages in the next step.</small></div>
+			<footer><button type="button" class="ac-btn" data-close>Cancel</button><button class="ac-btn ac-pri">Create flow</button></footer>
+		</form></dialog>
+		<?php
+	}
+
+	private static function flows() {
+		$posts = get_posts( array( 'post_type' => 'amarco', 'numberposts' => 200, 'post_status' => array( 'publish', 'draft' ), 'orderby' => 'modified' ) );
+		$gone  = absint( $_GET['trashed'] ?? 0 ); // phpcs:ignore
+		if ( $gone && 'trash' === get_post_status( $gone ) ) {
+			echo '<div class="ac-note">"' . esc_html( get_the_title( $gone ) ) . '" was moved to the trash. <a href="' . esc_url( AmarCheckout_Tools::action_url( 'trash', $gone, '&undo=1' ) ) . '">Undo</a></div>';
+		}
+		$import = '<a class="ac-btn" href="' . esc_url( admin_url( 'admin.php?page=amarcheckout-import' ) ) . '">' . self::icon( 'import' ) . 'Import</a>';
+		if ( ! $posts ) {
+			echo '<div class="ac-empty">' . self::icon( 'cart' ) . '<h3>Create your first flow</h3><p>A flow is one product offer: the order form, the extra offers and the thank you page.</p><button type="button" class="ac-btn ac-pri" data-open="ac-new">New flow</button> ' . $import . '</div>'; // phpcs:ignore
+			return;
+		}
+		echo '<section class="ac-card"><div class="ac-tools"><h2>Flows</h2><button type="button" class="ac-btn ac-pri" data-open="ac-new">' . self::icon( 'plus' ) . 'New flow</button><span class="ac-gap"></span>'; // phpcs:ignore
+		echo '<select class="ac-filter" aria-label="Status"><option value="">All (' . count( $posts ) . ')</option><option value="publish">Published</option><option value="draft">Draft</option></select><label class="ac-search">' . self::icon( 'search' ) . '<input type="text" placeholder="Search flows" aria-label="Search flows"></label>' . $import . '</div>'; // phpcs:ignore
+		echo '<div class="ac-scroll ac-plain"><table class="ac-table ac-flows"><thead><tr><th>Name</th><th>Last updated</th><th>Live</th><th class="n">Visitors</th><th class="n">Orders</th><th class="n">Order value</th><th class="n">Actions</th></tr></thead><tbody>';
+		foreach ( $posts as $p ) {
+			$s    = AmarCheckout_Flow::stats( $p->ID );
+			$f    = AmarCheckout_Flow::get( $p->ID );
+			$edit = self::url( array( 'flow' => $p->ID ) );
+			$page = AmarCheckout_Pages::get( $p->ID, 'checkout' );
+			$n    = 2 + ( AmarCheckout_Flow::extra( $f, 'up' ) ? 1 : 0 );
+			echo '<tr data-status="' . esc_attr( $p->post_status ) . '" data-name="' . esc_attr( mb_strtolower( $p->post_title ) ) . '"><td><a class="ac-name" href="' . esc_url( $edit ) . '">' . esc_html( $p->post_title ? $p->post_title : '#' . $p->ID ) . '</a><small>' . (int) $n . ' steps</small></td>';
+			echo '<td>' . esc_html( human_time_diff( get_post_datetime( $p, 'modified' )->getTimestamp() ) ) . ' ago</td><td>' . self::switcher( '', 'publish' === $p->post_status, 'Live', 'class="ac-live" data-id="' . (int) $p->ID . '"' ) . '</td>'; // phpcs:ignore
+			echo '<td class="n">' . esc_html( number_format_i18n( $s['views'] ) ) . '</td><td class="n">' . esc_html( number_format_i18n( $s['orders'] ) ) . '</td><td class="n">' . esc_html( AmarCheckout_Flow::money( $s['revenue'] ) ) . '</td><td class="ac-acts">';
+			if ( $page && 'publish' === $page->post_status ) {
+				echo self::icon_link( 'eye', 'View page', get_permalink( $page ), 'target="_blank"' ); // phpcs:ignore
+			}
+			echo self::icon_link( 'pen', 'Edit', $edit ) . self::more( $p->ID ) . '</td></tr>'; // phpcs:ignore
+		}
+		echo '</tbody></table><p class="ac-none" hidden>No flow matches.</p></div></section>';
+	}
+
+	private static function icon_link( $icon, $label, $url, $attr = '', $class = '' ) {
+		return '<a class="ac-ib ' . esc_attr( $class ) . '" href="' . esc_url( $url ) . '" title="' . esc_attr( $label ) . '" aria-label="' . esc_attr( $label ) . '" ' . $attr . '>' . self::icon( $icon ) . '</a>';
+	}
+
+	private static function more( $id ) {
+		return '<details class="ac-menu"><summary aria-label="More actions" title="More">' . self::icon( 'dots' ) . '</summary><div><a href="' . esc_url( AmarCheckout_Tools::action_url( 'copy', $id ) ) . '">Duplicate</a><a href="' . esc_url( AmarCheckout_Tools::action_url( 'export', $id ) ) . '">Export</a><a class="ac-red" href="' . esc_url( AmarCheckout_Tools::action_url( 'trash', $id ) ) . '">Move to trash</a></div></details>';
+	}
+
+	/* ---------- editor ---------- */
+
+	/** Menus per step, the way the steps are listed on the flow screen. A string is a single item, an array a group. */
+	private static function tabs() {
+		return array(
+			'checkout' => array( 'Checkout Settings', array(
+				array( 'Products', 'box', array( 'products' => 'Products', 'coupon' => 'Auto Apply Coupon', 'options' => 'Product Options' ) ),
+				array( 'Order Bumps', 'plusbox', 'bump' ),
+				array( 'Checkout Form', 'form', array( 'form' => 'Form Settings', 'fields' => 'Field Editor', 'heading' => 'Form Headings', 'button' => 'Place Order Button' ) ),
+				array( 'Delivery & Payment', 'truck', 'delivery' ),
+				array( 'Design', 'brush', 'design' ),
+				array( 'Settings', 'cog', array( 'adv' => 'Advanced', 'gen' => 'General' ) ),
+			) ),
+			'upsell'   => array( 'Upsell Settings', array( array( 'Offer', 'up', 'upsell' ) ) ),
+			'thankyou' => array( 'Thank You Settings', array( array( 'Settings', 'cog', array( 'thanks' => 'Options', 'tyadv' => 'Advanced', 'tygen' => 'General' ) ) ) ),
+			'flow'     => array( 'Flow Settings', array( array( 'Orders', 'cart', 'more' ), array( 'Pages', 'link', 'pages' ), array( 'General', 'cog', 'flowgen' ) ) ),
+		);
+	}
+
+	/** tab => step it belongs to. */
+	private static function tab_steps() {
+		$out = array( 'steps' => '' );
+		foreach ( self::tabs() as $step => $t ) {
+			foreach ( $t[1] as $g ) {
+				$out += array_fill_keys( is_array( $g[2] ) ? array_keys( $g[2] ) : array( $g[2] ), $step );
+			}
+		}
+		return $out;
+	}
+
+	private static function editor( $id ) {
+		$post       = get_post( $id );
+		self::$flow = AmarCheckout_Flow::get( $id );
+		$tab        = sanitize_key( $_GET['tab'] ?? 'steps' ); // phpcs:ignore
+		$all        = self::tab_steps();
+		$tab  = isset( $all[ $tab ] ) ? $tab : 'steps';
+		$live = 'publish' === $post->post_status;
+		$page = AmarCheckout_Pages::get( $id, 'checkout' );
+		?>
+		<form class="ac-editor home" data-id="<?php echo (int) $id; ?>" data-tab="<?php echo esc_attr( $tab ); ?>" novalidate>
+		<header class="ac-bar">
+			<nav class="ac-crumb" aria-label="You are here"><a href="<?php echo esc_url( self::url() ); ?>">Flows</a><i>/</i><button type="button" data-tab="steps" class="ac-cname"><?php echo esc_html( $post->post_title ); ?></button><i class="ac-deep">/</i><span class="ac-deep ac-cnow"></span></nav>
+			<div class="ac-barrow">
+				<button type="button" class="ac-ib ac-deep" data-tab="steps" title="Back to steps" aria-label="Back to steps"><?php echo self::icon( 'back' ); // phpcs:ignore ?></button>
+				<label class="ac-titlebox"><input class="ac-title" type="text" name="title" value="<?php echo esc_attr( $post->post_title ); ?>" aria-label="Flow name" placeholder="Flow name"><?php echo self::icon( 'pen' ); // phpcs:ignore ?></label>
+				<div class="ac-seg ac-pub"><label><input type="radio" name="live" value="" <?php checked( ! $live ); ?>><span>Draft</span></label><label><input type="radio" name="live" value="1" <?php checked( $live ); ?>><span>Published</span></label></div>
+				<span class="ac-gap"></span>
+				<span class="ac-state" aria-live="polite">Saved</span>
+				<span class="ac-homeonly"><button type="button" class="ac-ib" data-tab="more" title="Flow settings" aria-label="Flow settings"><?php echo self::icon( 'cog' ); // phpcs:ignore ?></button><a class="ac-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=amarcheckout-analytics&only=' . $id ) ); ?>"><?php echo self::icon( 'chart' ); // phpcs:ignore ?>Analytics</a><?php if ( $page && 'publish' === $page->post_status ) : ?><a class="ac-btn" target="_blank" href="<?php echo esc_url( get_permalink( $page ) ); ?>"><?php echo self::icon( 'eye' ); // phpcs:ignore ?>View flow</a><?php endif; ?><?php echo self::more( $id ); // phpcs:ignore ?></span>
+				<button type="submit" class="ac-btn ac-pri ac-save">Save Settings</button>
+			</div>
+		</header>
+		<div class="ac-cols">
+			<nav class="ac-nav" aria-label="Settings">
+				<?php foreach ( self::tabs() as $step => $t ) : ?>
+				<div class="ac-navset" data-step="<?php echo esc_attr( $step ); ?>" data-title="<?php echo esc_attr( $t[0] ); ?>" hidden>
+					<?php foreach ( $t[1] as $g ) : ?>
+						<?php if ( is_array( $g[2] ) ) : ?>
+						<details open><summary><?php echo self::icon( $g[1] ) . '<span>' . esc_html( $g[0] ) . '</span>' . self::icon( 'down' ); // phpcs:ignore ?></summary><div>
+							<?php foreach ( $g[2] as $k => $l ) : ?><button type="button" data-tab="<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $l ); ?></button><?php endforeach; ?>
+						</div></details>
+						<?php else : ?>
+						<button type="button" class="ac-single" data-tab="<?php echo esc_attr( $g[2] ); ?>"><?php echo self::icon( $g[1] ) . esc_html( $g[0] ); // phpcs:ignore ?></button>
+						<?php endif; ?>
+					<?php endforeach; ?>
+				</div>
+				<?php endforeach; ?>
+			</nav>
+			<div class="ac-panels">
+				<?php
+				if ( isset( $_GET['imported'] ) ) { // phpcs:ignore
+					$m = absint( $_GET['imported'] ) - 1; // phpcs:ignore
+					echo '<div class="ac-note">Flow imported. ' . ( $m > 0 ? '<b>' . (int) $m . ' product(s) were not found on this site.</b> Select them below. ' : '' ) . 'Check prices and delivery charges, then choose Published at the top.</div>';
+				}
+				foreach ( array_keys( $all ) as $k ) {
+					echo '<div class="ac-panel" data-panel="' . esc_attr( $k ) . '" hidden>';
+					call_user_func( array( __CLASS__, 'panel_' . $k ) );
+					echo '</div>';
+				}
+				?>
+			</div>
+		</div>
+		</form>
+		<?php
+	}
+
+	/** Small sketch of what a step looks like, in the flow's own colour. */
+	private static function thumb( $kind ) {
+		$c = esc_attr( self::$flow['btn_bg'] ? self::$flow['btn_bg'] : self::$flow['accent'] );
+		$g = '#d8dfda';
+		$p = array(
+			'checkout' => "<rect x='18' y='10' width='36' height='4' rx='2' fill='#aab5ae'/><rect x='10' y='20' width='52' height='9' rx='2' fill='none' stroke='$c' stroke-width='1.500'/><rect x='10' y='33' width='52' height='6' rx='2' fill='$g'/><rect x='10' y='42' width='52' height='6' rx='2' fill='$g'/><rect x='10' y='53' width='52' height='9' rx='2' fill='$c'/>",
+			'upsell'   => "<rect x='8' y='8' width='56' height='56' rx='3' fill='#c3ccc6'/><rect x='16' y='17' width='40' height='38' rx='3' fill='#fff'/><rect x='27' y='21' width='18' height='13' rx='2' fill='$g'/><rect x='21' y='38' width='30' height='3' rx='1.500' fill='#aab5ae'/><rect x='21' y='45' width='30' height='6' rx='2' fill='$c'/>",
+			'thankyou' => "<circle cx='36' cy='19' r='8' fill='$c'/><path d='M32 19l3 3 5-6' fill='none' stroke='#fff' stroke-width='1.800'/><rect x='18' y='32' width='36' height='4' rx='2' fill='#aab5ae'/><rect x='12' y='42' width='48' height='4' rx='2' fill='$g'/><rect x='12' y='49' width='48' height='4' rx='2' fill='$g'/><rect x='12' y='56' width='30' height='4' rx='2' fill='$g'/>",
+		);
+		return '<svg class="ac-thumb" viewBox="0 0 72 72" aria-hidden="true">' . $p[ $kind ] . '</svg>';
+	}
+
+	private static function step( $thumb, $kind, $name, $pill, $stats, $actions, $sub = '' ) {
+		echo '<article class="ac-step"><div class="ac-steprow">' . self::thumb( $thumb ) . '<div class="ac-who"><div class="ac-kind"><span>' . esc_html( $kind ) . '</span>' . $pill . '</div><h3>' . esc_html( $name ) . '</h3></div><div class="ac-stats">' . $stats . '</div><div class="ac-ibs">' . $actions . '</div></div>' . $sub . '</article>'; // phpcs:ignore
+	}
+
+	private static function gear( $tab, $label ) {
+		return '<button type="button" class="ac-ib" data-tab="' . esc_attr( $tab ) . '" title="' . esc_attr( $label ) . '" aria-label="' . esc_attr( $label ) . '">' . self::icon( 'gear' ) . '</button>';
+	}
+
+	private static function go( $tab, $label, $pri = false ) {
+		return '<button type="button" class="ac-btn' . ( $pri ? ' ac-pri' : '' ) . '" data-tab="' . esc_attr( $tab ) . '">' . esc_html( $label ) . '</button>';
+	}
+
+	private static function page_buttons( $kind, $pri = false ) {
+		$id   = self::$flow['id'];
+		$page = AmarCheckout_Pages::get( $id, $kind );
+		$el   = AmarCheckout_Pages::has_elementor();
+		$h    = '';
+		if ( $page && 'checkout' === $kind ) {
+			$h .= '<a class="ac-btn" target="_blank" href="' . esc_url( 'publish' === $page->post_status ? get_permalink( $page ) : get_preview_post_link( $page ) ) . '">' . self::icon( 'eye' ) . 'View</a>';
+		}
+		return $h . '<a class="ac-btn ac-savefirst' . ( $pri ? ' ac-pri' : '' ) . '" href="' . esc_url( AmarCheckout_Pages::link( $id, $kind ) ) . '">' . self::icon( 'pen' ) . ( $page ? ( $el ? 'Edit with Elementor' : 'Edit page' ) : ( $el ? 'Design with Elementor' : 'Create page' ) ) . '</a>';
+	}
+
+	private static function pill( $text, $on = false ) {
+		return '<em class="ac-pill' . ( $on ? ' on' : '' ) . '">' . esc_html( $text ) . '</em>';
+	}
+
+	private static function step_link( $page, $tab ) {
+		if ( ! $page || 'publish' !== $page->post_status ) {
+			return '';
+		}
+		$url = get_permalink( $page );
+		return '<div class="ac-url"><a target="_blank" href="' . esc_url( $url ) . '">' . esc_html( urldecode( preg_replace( '#^https?://#', '', $url ) ) ) . '</a><button type="button" data-tab="' . esc_attr( $tab ) . '">Change slug</button></div>';
+	}
+
+	private static function panel_steps() {
+		$f      = self::$flow;
+		$id     = $f['id'];
+		$s      = AmarCheckout_Flow::stats( $id );
+		$num    = function ( $n ) { return number_format_i18n( $n ); };
+		$offers = AmarCheckout_Flow::offers( $f );
+		$lost   = count( $f['offers'] ) - count( $offers );
+		$page   = AmarCheckout_Pages::get( $id, 'checkout' );
+		$ty     = AmarCheckout_Pages::get( $id, 'thankyou' );
+		$bump   = AmarCheckout_Flow::extra( $f, 'bump' );
+		$up     = AmarCheckout_Flow::extra( $f, 'up' );
+		$edit   = AmarCheckout_Pages::has_elementor() ? 'Edit with Elementor' : 'Edit page';
+
+		$todo = array();
+		if ( ! $offers ) {
+			$todo[] = array( 'Add a product to sell', self::go( 'products', 'Add package' ) );
+		} elseif ( $lost ) {
+			$todo[] = array( $lost . ' package(s) have no usable product, so customers do not see them', self::go( 'products', 'Fix' ) );
+		}
+		if ( ! $page ) {
+			$todo[] = array( 'Create the checkout page', self::page_buttons( 'checkout', true ) );
+		} elseif ( 'publish' !== $page->post_status ) {
+			$todo[] = array( 'Open the checkout page editor and publish the page', self::page_buttons( 'checkout' ) );
+		}
+		if ( 'publish' !== get_post_status( $id ) ) {
+			$todo[] = array( 'This flow is a draft, so the form is hidden. Choose Published at the top', '' );
+		}
+		if ( ! AmarCheckout_Checkout::gateways( $f ) ) {
+			$todo[] = array( 'Choose a payment method', self::go( 'delivery', 'Choose' ) );
+		}
+
+		if ( AmarCheckout_Pages::needs_move( $id ) ) {
+			echo '<div class="ac-note ac-move"><span>Give every step of this flow the same kind of link: <b>' . esc_html( home_url( '/' . AmarCheckout_Settings::get( 'base' ) . '/your-slug/' ) ) . '</b>. Old links will send visitors to the new ones.</span><a class="ac-btn ac-savefirst" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=amarco_adopt&id=' . $id ), 'amarco_adopt' ) ) . '">Update links</a></div>';
+		}
+		echo '<div class="ac-head"><h2>Steps</h2></div><p class="ac-stale">You have unsaved changes. Save to update the steps.</p>';
+		if ( $todo ) {
+			echo '<div class="ac-todo"><h3>Before you start selling</h3><ul>';
+			foreach ( $todo as $t ) {
+				echo '<li><span>' . esc_html( $t[0] ) . '</span>' . $t[1] . '</li>'; // phpcs:ignore
+			}
+			echo '</ul></div>';
+		}
+
+		$view = $page ? self::icon_link( 'eye', 'View page', 'publish' === $page->post_status ? get_permalink( $page ) : get_preview_post_link( $page ), 'target="_blank"' ) : '';
+		$sub  = $bump
+			? '<div class="ac-sub">' . self::icon( 'plusbox' ) . '<div class="ac-who"><span>Order bump</span><h4>' . esc_html( $bump['name'] ) . '</h4></div><div class="ac-stats">' . self::stat( 'Added', $num( $s['bumps'] ) ) . self::stat( 'Of orders', self::rate( $s['bumps'], $s['orders'] ) ) . '</div><div class="ac-ibs">' . self::gear( 'bump', 'Order bump settings' ) . '</div></div>'
+			: '<div class="ac-sub ac-offer">' . self::icon( 'plusbox' ) . '<div class="ac-who"><h4>Order bump</h4><span>Offer one extra item inside the form, added with one tick.</span></div>' . self::go( 'bump', 'Add order bump' ) . '</div>';
+		$link = self::step_link( $page, 'gen' );
+		self::step( 'checkout', 'Checkout', $page ? get_the_title( $page ) : 'Order form page', $link . ( $page ? ( 'publish' === $page->post_status ? '' : self::pill( 'Page is a draft' ) ) : self::pill( 'No page yet' ) ),
+			self::stat( 'Views', $num( $s['views'] ) ) . self::stat( 'Orders', $num( $s['orders'] ) ) . self::stat( 'Conversion', self::rate( $s['orders'], $s['views'] ) ) . self::stat( 'Order value', AmarCheckout_Flow::money( $s['revenue'] ), 'All placed orders, including ones cancelled later' ),
+			$view . self::icon_link( 'pen', $edit, AmarCheckout_Pages::link( $id, 'checkout' ), '', 'ac-savefirst' ) . self::gear( 'products', 'Checkout settings' ), $sub );
+		if ( $up ) {
+			echo '<div class="ac-link"></div>';
+			self::step( 'upsell', 'Upsell', $up['name'], '', self::stat( 'Shown', $num( $s['up_shown'] ) ) . self::stat( 'Accepted', $num( $s['upsells'] ) ) . self::stat( 'Rate', self::rate( min( $s['upsells'], $s['up_shown'] ), $s['up_shown'] ) ), self::gear( 'upsell', 'Upsell settings' ) );
+			echo '<div class="ac-link"></div>';
+		} else {
+			echo '<div class="ac-link"><button type="button" data-tab="upsell">' . self::icon( 'plus' ) . 'Add upsell</button></div>'; // phpcs:ignore
+		}
+		$own = $ty && 'publish' === $ty->post_status;
+		self::step( 'thankyou', 'Thank you', $own ? get_the_title( $ty ) : ( $f['ty_on'] ? 'Ready-made page' : 'WooCommerce page' ), $ty && ! $own ? self::pill( 'Page is a draft' ) : self::step_link( $own && $f['ty_on'] ? $ty : null, 'tygen' ),
+			self::stat( 'Views', $num( $s['ty_views'] ) ), ( $own ? self::icon_link( 'eye', 'View page', get_permalink( $ty ), 'target="_blank"' ) : '' ) . self::icon_link( 'pen', $edit, AmarCheckout_Pages::link( $id, 'thankyou' ), '', 'ac-savefirst' ) . self::gear( 'thanks', 'Thank you page settings' ) );
+	}
+
+	private static function offer_row( $i, $o, $open = false ) {
+		$o   += array( 'product' => 0, 'label' => '', 'qty' => 1, 'price' => '', 'dtype' => 'none', 'dval' => '', 'compare' => '', 'badge' => '', 'desc' => '', 'free_ship' => 0, 'default' => 0 );
+		$n    = "amarco[offers][$i]";
+		$p    = $o['product'] ? wc_get_product( $o['product'] ) : null;
+		$name = $o['label'] ? $o['label'] : ( $p ? wp_strip_all_tags( $p->get_name() ) : 'New package' );
+		$sym  = '<b>' . esc_html( html_entity_decode( get_woocommerce_currency_symbol() ) ) . '</b>';
+		$unit = $p ? (float) wc_get_price_to_display( $p ) : 0;
+		?>
+		<details class="ac-row ac-orow" data-unit="<?php echo esc_attr( $unit ); ?>"<?php echo $open ? ' open' : ''; ?>>
+			<summary><span class="ac-grip" title="Drag to reorder"><?php echo self::icon( 'grip' ); // phpcs:ignore ?></span>
+				<span class="ac-pimg"><?php echo $p ? $p->get_image( 'woocommerce_gallery_thumbnail', array( 'alt' => '' ) ) : self::icon( 'box' ); // phpcs:ignore ?></span>
+				<span class="ac-rname"><b><?php echo esc_html( $name ); ?></b><small><?php echo $p ? esc_html( 'Product price ' . AmarCheckout_Flow::money( wc_get_price_to_display( $p ) ) ) : 'Select a product'; ?></small><small class="ac-pays"></small></span>
+				<?php echo self::switcher( $n . '[default]', (bool) $o['default'], 'Selected at start', 'class="ac-default"' ); // phpcs:ignore ?>
+				<input type="number" min="1" name="<?php echo esc_attr( $n ); ?>[qty]" value="<?php echo (int) $o['qty']; ?>" aria-label="Pieces">
+				<span class="ac-money"><?php echo $sym; // phpcs:ignore ?><input class="ac-rp" type="number" min="0" step="any" name="<?php echo esc_attr( $n ); ?>[price]" value="<?php echo esc_attr( $o['price'] ); ?>" placeholder="<?php echo esc_attr( $p ? (float) wc_get_price_to_display( $p, array( 'qty' => $o['qty'] ) ) : 'Auto' ); ?>" aria-label="Package price"></span>
+				<span class="ac-disc"><select name="<?php echo esc_attr( $n ); ?>[dtype]" aria-label="Discount type"><?php foreach ( array( 'none' => 'Original', 'percent' => 'Percentage', 'fixed' => 'Fixed' ) as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $o['dtype'], $k ); ?>><?php echo esc_html( $l ); ?></option><?php endforeach; ?></select><input type="number" min="0" step="any" name="<?php echo esc_attr( $n ); ?>[dval]" value="<?php echo esc_attr( $o['dval'] ); ?>" aria-label="Discount value"<?php echo 'none' === $o['dtype'] ? ' hidden' : ''; ?>></span>
+				<span class="ac-ib"><?php echo self::icon( 'gear' ); // phpcs:ignore ?></span></summary>
+			<div class="ac-body">
+				<div class="ac-f"><label>Product or variation</label><?php echo self::product_select( $n . '[product]', $o['product'] ); // phpcs:ignore ?></div>
+				<div class="ac-f"><label>Package name</label><input class="ac-rn" type="text" name="<?php echo esc_attr( $n ); ?>[label]" value="<?php echo esc_attr( $o['label'] ); ?>" placeholder="Empty = product name"></div>
+				<div class="ac-f"><label>Description</label><textarea rows="2" name="<?php echo esc_attr( $n ); ?>[desc]" placeholder="Shown under the name. e.g. ১০০% খাঁটি, কোনো চিনি নেই"><?php echo esc_textarea( $o['desc'] ); ?></textarea></div>
+				<div class="ac-f ac-half"><label>Old price (crossed out)</label><div class="ac-money"><?php echo $sym; // phpcs:ignore ?><input type="number" min="0" step="any" name="<?php echo esc_attr( $n ); ?>[compare]" value="<?php echo esc_attr( $o['compare'] ); ?>" placeholder="Auto when there is a discount"></div></div>
+				<div class="ac-f ac-half"><label>Badge</label><input type="text" name="<?php echo esc_attr( $n ); ?>[badge]" value="<?php echo esc_attr( $o['badge'] ); ?>" placeholder="e.g. জনপ্রিয়"></div>
+				<div class="ac-f ac-inline"><?php echo self::switcher( $n . '[free_ship]', (bool) $o['free_ship'], 'Free delivery' ); // phpcs:ignore ?><button type="button" class="ac-del">Remove</button></div>
+			</div>
+		</details>
+		<?php
+	}
+
+	private static function ship_row( $i, $s ) {
+		$n = "amarco[shipping][$i]";
+		echo '<div class="ac-row ac-flat"><span class="ac-grip" title="Drag to reorder">' . self::icon( 'grip' ) . '</span><input type="text" name="' . esc_attr( $n ) . '[label]" value="' . esc_attr( $s['label'] ) . '" placeholder="Area name" aria-label="Area name"><div class="ac-money"><b>' . esc_html( html_entity_decode( get_woocommerce_currency_symbol() ) ) . '</b><input type="number" min="0" step="any" name="' . esc_attr( $n ) . '[cost]" value="' . esc_attr( $s['cost'] ) . '" aria-label="Charge"></div>' . self::switcher( $n . '[default]', ! empty( $s['default'] ), 'Selected at start', 'class="ac-area"' ) . '<button type="button" class="ac-del">Remove</button></div>'; // phpcs:ignore
+	}
+
+	private static function field_row( $i, $f, $open = false ) {
+		$n    = "amarco[fields][$i]";
+		$own  = 0 === strpos( $f['key'], 'c_' ) || '__k__' === $f['key'];
+		$lock = 'phone' === $f['key'];
+		$off  = $lock ? 'disabled' : '';
+		$kind = $lock ? 'Always on' : ( $own ? AmarCheckout_Flow::custom_types()[ $f['type'] ] : 'Built-in' );
+		?>
+		<details class="ac-row ac-frow<?php echo $f['on'] ? '' : ' ac-off'; ?>"<?php echo $open ? ' open' : ''; ?>>
+			<summary><span class="ac-grip" title="Drag to reorder"><?php echo self::icon( 'grip' ); // phpcs:ignore ?></span><span class="ac-rname"><b><?php echo esc_html( $f['label'] ? $f['label'] : 'New field' ); ?></b></span><span class="ac-rmeta"><?php echo esc_html( $kind ); ?></span><?php echo self::switcher( $n . '[on]', (bool) $f['on'], 'Show', $off . ' class="ac-on"' ) . self::switcher( $n . '[req]', (bool) $f['req'], 'Required', $off . ' class="ac-req"' ); // phpcs:ignore ?><span class="ac-ib"><?php echo self::icon( 'gear' ); // phpcs:ignore ?></span></summary>
+			<div class="ac-body">
+				<input type="hidden" name="<?php echo esc_attr( $n ); ?>[key]" value="<?php echo esc_attr( $f['key'] ); ?>">
+				<div class="ac-f ac-half"><label>Label</label><input class="ac-rn" type="text" name="<?php echo esc_attr( $n ); ?>[label]" value="<?php echo esc_attr( $f['label'] ); ?>"></div>
+				<div class="ac-f ac-half"><label>Hint inside the box</label><input type="text" name="<?php echo esc_attr( $n ); ?>[ph]" value="<?php echo esc_attr( $f['ph'] ); ?>"></div>
+				<?php if ( $own ) : ?>
+				<div class="ac-f"><label>Type</label><select class="ac-type" name="<?php echo esc_attr( $n ); ?>[type]"><?php foreach ( AmarCheckout_Flow::custom_types() as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $f['type'], $k ); ?>><?php echo esc_html( $l ); ?></option><?php endforeach; ?></select></div>
+				<div class="ac-f ac-opts"<?php echo 'select' === $f['type'] ? '' : ' hidden'; ?>><label>Choices, one per line</label><textarea rows="3" name="<?php echo esc_attr( $n ); ?>[options]"><?php echo esc_textarea( $f['options'] ); ?></textarea></div>
+				<?php endif; ?>
+				<div class="ac-f ac-inline"><?php echo self::switcher( $n . '[half]', (bool) $f['half'], 'Half width' ); // phpcs:ignore ?><?php if ( $own ) : ?><button type="button" class="ac-del">Remove</button><?php endif; ?></div>
+			</div>
+		</details>
+		<?php
+	}
+
+	private static function rows( $items, $method, $blank, $add, $head = '' ) {
+		echo ( $head ? '<div class="ac-rhead ac-' . esc_attr( $method ) . '">' . wp_kses_post( $head ) . '</div>' : '' ) . '<div class="ac-rows">'; // phpcs:ignore
+		foreach ( $items as $i => $x ) {
+			self::$method( $i, $x );
+		}
+		echo '</div><script type="text/html" class="ac-tpl">';
+		self::$method( '__i__', $blank, true );
+		echo '</script><button type="button" class="ac-btn ac-add">' . self::icon( 'plus' ) . esc_html( $add ) . '</button>'; // phpcs:ignore
+	}
+
+	private static function title( $t, $extra = '' ) {
+		echo '<div class="ac-head"><h2>' . esc_html( $t ) . '</h2>' . $extra . '</div>'; // phpcs:ignore
+	}
+
+	private static function panel_products() {
+		if ( wc_tax_enabled() && ! wc_prices_include_tax() ) {
+			echo '<div class="ac-note">WooCommerce adds tax on top of prices, so the final order total can be higher than the form total. Use tax-inclusive prices, or turn taxes off.</div>';
+		}
+		self::card( 'Products', 'Each row is a package customers can pick. Leave the price empty to use the product price. For a variable product, add each variation as its own row.', function () {
+			self::rows( self::$flow['offers'], 'offer_row', array(), 'Add product', '<span>Product</span><span>Default</span><span>Pieces</span><span>Price</span><span>Discount</span>' );
+		} );
+	}
+
+	private static function panel_coupon() {
+		self::card( 'Auto Apply Coupon', '', function () {
+			self::field( 'coupon_auto' );
+		} );
+	}
+
+	private static function panel_options() {
+		self::card( 'Product Options', '', function () {
+			self::fields_of( array( 'mode', 'qty', 'badge_pos' ) );
+		} );
+	}
+
+	private static function panel_bump() {
+		self::card( 'Order Bumps', 'The customer adds this item with one tick before ordering.', function () {
+			self::fields_of( array( 'bump_on', 'bump_product', 'bump_price', 'bump_dtype', 'bump_dval', 'bump_title', 'bump_text' ) );
+		} );
+	}
+
+	private static function panel_form() {
+		self::card( 'Form Settings', '', function () {
+			self::fields_of( array( 'coupon_on', 'gmap' ) );
+			if ( self::$flow['gmap'] && ! AmarCheckout_Settings::get( 'gmap' ) ) {
+				echo '<div class="ac-f"><div class="ac-note">Address autocomplete is on, but there is no Google API key yet, so customers see the normal address box. <a href="' . esc_url( admin_url( 'admin.php?page=amarcheckout-settings&tab=pixels' ) ) . '">Add the key</a></div></div>';
+			}
+			self::fields_of( array( 'bd_phone', 'summary', 'sticky', 'layout' ) );
+		} );
+	}
+
+	private static function panel_fields() {
+		self::card( 'Field Editor', 'Drag to change the order. Answers to your own fields appear in the order, the order email and the thank you page.', function () {
+			self::rows( self::$flow['fields'], 'field_row', array( 'key' => '__k__', 'type' => 'text', 'label' => '', 'ph' => '', 'on' => 1, 'req' => 0, 'half' => 0, 'options' => '' ), 'Add field', '<span>Label</span><span>Type</span><span>Enable</span><span>Required</span>' );
+		} );
+	}
+
+	/** Text boxes for the wording of one part of the flow. */
+	private static function texts_of( $keys ) {
+		$all = AmarCheckout_Flow::texts();
+		foreach ( $keys as $k ) {
+			$t = $all[ $k ];
+			printf( '<div class="ac-f"><label for="act-%1$s">%2$s</label><input type="text" id="act-%1$s" name="amarco[texts][%1$s]" value="%3$s" placeholder="%4$s"></div>', esc_attr( $k ), esc_html( ucfirst( trim( str_replace( array( 'Error:', 'Thank you page:' ), '', $t[1] ) ) ) ), esc_attr( self::$flow['texts'][ $k ] ?? $t[0] ), esc_attr( $t[0] ) );
+		}
+	}
+
+	private static function elementor_note() {
+		$page = AmarCheckout_Pages::get( self::$flow['id'], 'checkout' );
+		if ( $page && get_post_meta( $page->ID, '_elementor_edit_mode', true ) ) {
+			echo '<div class="ac-note">Text and colours you changed on the form widget in Elementor are used on that page instead of these.</div>';
+		}
+	}
+
+	private static function panel_heading() {
+		self::elementor_note();
+		self::card( 'Form Headings', 'Empty a box to go back to the original text.', function () {
+			self::fields_of( array( 'heading', 'subheading' ) );
+			self::texts_of( array( 'delivery', 'pay', 'cod', 'charge', 'total', 'free', 'soldout', 'coupon', 'coupon_btn', 'discount', 'ship_wait' ) );
+		} );
+		self::card( 'Validation Error Messages', '{field} becomes the field label.', function () {
+			self::texts_of( array( 'required', 'phone', 'email', 'offer', 'shipping', 'ship_none', 'ship_new', 'payment', 'coupon_bad', 'stock', 'changed', 'repeat', 'busy', 'failed', 'network' ) );
+		} );
+	}
+
+	private static function panel_button() {
+		self::elementor_note();
+		self::card( 'Place Order Button', '', function () {
+			self::fields_of( array( 'button', 'btn_lock', 'btn_total', 'btn_note' ) );
+			self::texts_of( array( 'sending' ) );
+		} );
+	}
+
+	/** What WooCommerce charges now, so the owner sees it without leaving the flow. */
+	private static function woo_zones() {
+		$zones   = WC_Shipping_Zones::get_zones();
+		$zones[] = array( 'zone_id' => 0 );
+		$rows    = '';
+		$local   = false;
+		foreach ( $zones as $z ) {
+			$zone = new WC_Shipping_Zone( $z['zone_id'] );
+			foreach ( $zone->get_shipping_methods( true ) as $m ) {
+				$cost  = 'flat_rate' === $m->id || 'local_pickup' === $m->id ? (string) $m->get_option( 'cost' ) : '';
+				$cost  = 'free_shipping' === $m->id ? 'Free' : ( is_numeric( $cost ) ? AmarCheckout_Flow::money( $cost ) : ( '' !== $cost ? $cost : ( 'flat_rate' === $m->id || 'local_pickup' === $m->id ? 'Free' : 'Calculated' ) ) );
+				$rows .= '<li><span>' . esc_html( $m->get_title() ) . '<small>' . esc_html( $zone->get_zone_name() ) . '</small></span><b>' . esc_html( $cost ) . '</b></li>';
+				foreach ( $zone->get_zone_locations() as $l ) {
+					$local = $local || in_array( $l->type, array( 'state', 'postcode' ), true );
+				}
+			}
+		}
+		$district = array_filter( self::$flow['fields'], function ( $f ) { return 'district' === $f['key'] && $f['on']; } );
+		if ( ! $rows || ! wc_shipping_enabled() ) {
+			echo '<div class="ac-note">WooCommerce has no active delivery method, so customers pay no delivery charge.</div>';
+		} else {
+			echo '<ul class="ac-zones">' . $rows . '</ul>'; // phpcs:ignore
+			if ( $local && ! $district ) {
+				echo '<div class="ac-note">Some WooCommerce zones are for certain districts. Turn on the District field in the Field Editor, otherwise those charges cannot be shown.</div>';
+			}
+		}
+		if ( current_user_can( 'manage_woocommerce' ) ) {
+			echo '<a class="ac-btn" target="_blank" href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=shipping' ) ) . '">Change in WooCommerce</a>';
+		}
+	}
+
+	private static function panel_delivery() {
+		self::card( 'Delivery Charges', '', function () {
+			$own = (bool) self::$flow['own_ship'];
+			self::field( 'own_ship' );
+			echo '<div class="ac-own"' . ( $own ? '' : ' hidden' ) . '><p class="ac-hint">One area is always selected when the page opens. A charge of 0 shows as free. Remove every area if you do not charge for delivery.</p>';
+			self::rows( self::$flow['shipping'], 'ship_row', array( 'label' => '', 'cost' => '' ), 'Add area' );
+			self::field( 'free_min' );
+			echo '</div><div class="ac-woo"' . ( $own ? ' hidden' : '' ) . '>';
+			self::woo_zones();
+			echo '</div>';
+			self::texts_of( array( 'free_line' ) );
+			self::field( 'free_areas' );
+		} );
+		self::card( 'Payment Methods', 'Online methods that open their own payment page can be used. Place a test order first.', function () {
+			foreach ( WC()->payment_gateways()->payment_gateways() as $id => $gw ) {
+				if ( 'cod' === $id || 'yes' === $gw->enabled ) {
+					echo '<div class="ac-f ac-f-switch">' . str_replace( 'value="1"', 'value="' . esc_attr( $id ) . '"', self::switcher( 'amarco[gateways][]', in_array( $id, self::$flow['gateways'], true ), wp_strip_all_tags( $gw->get_method_title() ) ) ) . '</div>'; // phpcs:ignore
+				}
+			}
+		} );
+	}
+
+	private static function panel_design() {
+		self::elementor_note();
+		self::card( 'Design', '', function () {
+			self::fields_of( array( 'accent', 'btn_bg', 'btn_color', 'bg', 'ink', 'line', 'radius', 'font', 'btn_font', 'width' ), true );
+		} );
+	}
+
+	private static function panel_adv() {
+		self::card( 'Advanced', '', function () {
+			self::fields_of( array( 'images', 'tab_anim' ) );
+			self::texts_of( array( 'tab' ) );
+		} );
+	}
+
+	private static function slug_field( $kind ) {
+		$page = AmarCheckout_Pages::get( self::$flow['id'], $kind );
+		$p    = $page ? AmarCheckout_Pages::link_parts( $page ) : null;
+		echo '<div class="ac-f ac-slugbox" data-kind="' . esc_attr( $kind ) . '"><label for="ac-slug-' . esc_attr( $kind ) . '">Step Slug</label>';
+		if ( ! $page ) {
+			echo '<small>This step has no page yet. Press Update links on the flow screen to create it.</small>';
+		} elseif ( ! $p ) {
+			echo '<small>This site uses plain links. In WordPress, open Settings, Permalinks and choose Post name to use your own slug.</small>';
+		} else {
+			echo '<div class="ac-slugrow"><div class="ac-slug"><span>' . esc_html( $p[0] ) . '</span><input type="text" id="ac-slug-' . esc_attr( $kind ) . '" name="amarco_slug[' . esc_attr( $kind ) . ']" value="' . esc_attr( $p[1] ) . '" spellcheck="false" autocomplete="off"></div><button type="button" class="ac-btn ac-copylink" data-link="' . esc_url( $p[0] . rawurlencode( $p[1] ) . $p[2] ) . '">Copy link</button></div><input type="hidden" name="amarco_slug_page[' . esc_attr( $kind ) . ']" value="' . (int) $page->ID . '"><small>Use short English words, for example khejur-gur. The old link sends visitors to the new one, so running ads keep working.</small>';
+		}
+		echo '</div>';
+	}
+
+	private static function panel_gen() {
+		self::card( 'General', '', function () {
+			self::slug_field( 'checkout' );
+			self::fields_of( array( 'co_js', 'co_css' ) );
+		} );
+	}
+
+	private static function panel_upsell() {
+		self::card( 'Upsell Offer', 'Shown right after the order. One click adds it to the same order. Works with Cash on Delivery.', function () {
+			self::fields_of( array( 'up_on', 'up_product', 'up_price', 'up_dtype', 'up_dval', 'up_title', 'up_text' ) );
+			self::fields_of( array( 'up_yes', 'up_no' ), true );
+		} );
+	}
+
+	private static function panel_thanks() {
+		self::card( 'Options', '', function () {
+			self::fields_of( array( 'ty_on', 'ty_sum', 'ty_info' ) );
+		} );
+		self::card( 'Contact Buttons', '', function () {
+			self::fields_of( array( 'ty_phone', 'ty_whatsapp', 'ty_btn', 'ty_url' ), true );
+		} );
+	}
+
+	private static function panel_tyadv() {
+		self::card( 'Advanced', '', function () {
+			self::fields_of( array( 'ty_title', 'ty_text' ) );
+			self::texts_of( array( 'ty_number', 'ty_help', 'ty_call', 'ty_wa' ) );
+			self::fields_of( array( 'ty_redirect', 'thanks_url' ) );
+		} );
+	}
+
+	private static function panel_tygen() {
+		self::card( 'General', '', function () {
+			self::slug_field( 'thankyou' );
+			self::fields_of( array( 'ty_js', 'ty_css' ) );
+		} );
+	}
+
+	private static function panel_more() {
+		self::card( 'Orders', '', function () {
+			self::fields_of( array( 'capture', 'block_hours' ) );
+		} );
+	}
+
+	private static function panel_pages() {
+		$id = self::$flow['id'];
+		self::card( 'Pages', 'A flow has its own steps. If you want to sell from a page you already have, choose it here and add the AmarCheckout widget or the shortcode to it.', function () use ( $id ) {
+			foreach ( AmarCheckout_Pages::KINDS as $kind => $label ) {
+				$page = AmarCheckout_Pages::get( $id, $kind );
+				$own  = $page && AmarCheckout_Pages::TYPE === $page->post_type;
+				echo '<div class="ac-f ac-half"><label for="acp-' . esc_attr( $kind ) . '">' . esc_html( $label ) . '</label>';
+				$list = wp_dropdown_pages( array( 'echo' => 0, 'name' => "amarco_page[$kind]", 'id' => 'acp-' . $kind, 'selected' => $page ? $page->ID : 0, 'show_option_none' => $own ? 'This flow\'s own step' : 'No page', 'option_none_value' => $own ? $page->ID : '0', 'post_status' => array( 'publish', 'draft', 'private' ) ) ); // phpcs:ignore
+				echo ( $list ? $list : '<small>This site has no other pages.</small>' ) . '</div>'; // phpcs:ignore
+			}
+			echo '<div class="ac-f ac-half"><label>Order form shortcode</label><input type="text" readonly class="ac-copy" value="' . esc_attr( '[amarcheckout id="' . $id . '"]' ) . '"></div><div class="ac-f ac-half"><label>Thank you shortcode</label><input type="text" readonly class="ac-copy" value="[amarcheckout_thankyou]"></div>';
+			echo '<div class="ac-f"><small>Set the link of any button on the page to <code>#order</code> to scroll to the form.</small></div>';
+		} );
+	}
+
+	private static function panel_flowgen() {
+		$id = self::$flow['id'];
+		self::card( 'General', '', function () use ( $id ) {
+			echo '<div class="ac-f ac-inline"><a class="ac-btn" target="_blank" href="' . esc_url( add_query_arg( 'amarco_preview', $id, home_url( '/' ) ) ) . '">Open test form</a><a class="ac-btn" href="' . esc_url( AmarCheckout_Tools::action_url( 'copy', $id ) ) . '">Duplicate</a><a class="ac-btn" href="' . esc_url( AmarCheckout_Tools::action_url( 'export', $id ) ) . '">Export</a><a class="ac-btn ac-red" href="' . esc_url( AmarCheckout_Tools::action_url( 'trash', $id ) ) . '">Move to trash</a></div>';
+		} );
+	}
+
+	/* ---------- saving ---------- */
+
+	private static function check( $id ) {
+		check_ajax_referer( 'amarco_admin', 'nonce' );
+		if ( ! current_user_can( self::CAP ) || 'amarco' !== get_post_type( $id ) ) {
+			wp_send_json_error();
+		}
+	}
+
+	public static function ajax_save() {
+		$id = absint( $_POST['id'] ?? 0 ); // phpcs:ignore
+		self::check( $id );
+		// "end" is the last field sent: without it the server cut the form short, and saving would lose settings.
+		if ( ! isset( $_POST['amarco'], $_POST['end'] ) ) { // phpcs:ignore
+			wp_send_json_error( array( 'message' => 'The server cut the form short (max_input_vars). Nothing was changed.' ) );
+		}
+		$new = AmarCheckout_Flow::sanitize( wp_unslash( (array) $_POST['amarco'] ) ); // phpcs:ignore
+		if ( ! current_user_can( 'unfiltered_html' ) ) { // Scripts stay as a trusted user left them.
+			$old          = AmarCheckout_Flow::get( $id );
+			$new['co_js'] = $old['co_js'];
+			$new['ty_js'] = $old['ty_js'];
+		}
+		update_post_meta( $id, '_amarco', wp_slash( $new ) );
+		AmarCheckout_Pages::save( $id );
+		wp_update_post( array( 'ID' => $id, 'post_title' => sanitize_text_field( $_POST['title'] ?? '' ), 'post_status' => empty( $_POST['live'] ) ? 'draft' : 'publish' ) ); // phpcs:ignore
+		self::$flow = AmarCheckout_Flow::get( $id );
+		ob_start();
+		self::panel_steps();
+		$steps = ob_get_clean();
+		$slugs = array();
+		foreach ( array_keys( AmarCheckout_Pages::KINDS ) as $kind ) {
+			ob_start();
+			self::slug_field( $kind );
+			$slugs[ $kind ] = ob_get_clean();
+		}
+		wp_send_json_success( array( 'steps' => $steps, 'slugs' => $slugs ) );
+	}
+
+	public static function ajax_status() {
+		$id = absint( $_POST['id'] ?? 0 ); // phpcs:ignore
+		self::check( $id );
+		wp_update_post( array( 'ID' => $id, 'post_status' => empty( $_POST['live'] ) ? 'draft' : 'publish' ) ); // phpcs:ignore
+		wp_send_json_success();
+	}
+
+	/* ---------- other screens ---------- */
+
+	private static function import_page() {
+		echo '<div class="ac-narrow">';
+		self::title( 'Import a flow' );
+		echo '<section class="ac-card"><div class="ac-body"><form method="post" enctype="multipart/form-data" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="amarco_import">';
+		wp_nonce_field( 'amarco_import' );
+		echo '<div class="ac-f"><label for="ac-file">Export file from another site</label><input type="file" id="ac-file" name="flow_file" accept=".json" required><small>On the other site: Flows, open the menu beside the flow, then Export. Products are matched by SKU, then by exact name.</small></div><div class="ac-f"><button class="ac-btn ac-pri">Import</button></div></form></div></section></div>';
+	}
+
+	private static function leads() {
+		global $wpdb;
+		$t     = AmarCheckout_Leads::table();
+		$tab   = isset( $_GET['tab'] ) && 'done' === $_GET['tab'] ? 'done' : 'open'; // phpcs:ignore
+		$page  = max( 1, absint( $_GET['paged'] ?? 1 ) ); // phpcs:ignore
+		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE status=%s", $tab ) );
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $t WHERE status=%s ORDER BY updated_at DESC LIMIT 50 OFFSET %d", $tab, ( $page - 1 ) * 50 ) );
+		$base  = admin_url( 'admin.php?page=amarcheckout-leads' );
+		self::title( 'Incomplete orders', '<nav class="ac-ranges"><a href="' . esc_url( $base ) . '"' . ( 'open' === $tab ? ' aria-current="true"' : '' ) . '>To follow up</a><a href="' . esc_url( $base . '&tab=done' ) . '"' . ( 'done' === $tab ? ' aria-current="true"' : '' ) . '>Handled</a></nav>' );
+		if ( ! $rows ) {
+			echo '<div class="ac-empty">' . self::icon( 'phone' ) . '<h3>Nothing here</h3><p>Visitors who type a valid phone number but do not order appear here.</p></div>'; // phpcs:ignore
+			return;
+		}
+		echo '<div class="ac-scroll"><table class="ac-table"><thead><tr><th>Customer</th><th>Address</th><th>Package</th><th>Last seen</th><th></th></tr></thead><tbody>';
+		foreach ( $rows as $r ) {
+			$wa = preg_match( '/^01/', $r->phone ) ? '88' . $r->phone : ltrim( $r->phone, '+' );
+			echo '<tr><td><b class="ac-name">' . esc_html( $r->phone ) . '</b><small>' . esc_html( $r->name ) . '</small></td><td>' . esc_html( $r->address ) . '</td><td>' . esc_html( $r->items ) . '<small>' . esc_html( get_the_title( $r->flow_id ) ) . '</small></td><td>' . esc_html( human_time_diff( strtotime( $r->updated_at . ' UTC' ) ) ) . ' ago</td><td class="ac-acts"><a class="ac-btn" href="tel:' . esc_attr( $r->phone ) . '">Call</a><a class="ac-btn" target="_blank" rel="noopener" href="https://wa.me/' . esc_attr( $wa ) . '">WhatsApp</a>';
+			echo ( 'open' === $tab ? '<a class="ac-btn ac-pri" href="' . esc_url( AmarCheckout_Tools::action_url( 'lead', $r->id, '&do=done' ) ) . '">Handled</a>' : '' ) . '<a class="ac-btn ac-red" href="' . esc_url( AmarCheckout_Tools::action_url( 'lead', $r->id, '&do=delete' ) ) . '">Delete</a></td></tr>';
+		}
+		echo '</tbody></table></div><div class="ac-pages">' . wp_kses_post( (string) paginate_links( array( 'base' => add_query_arg( 'paged', '%#%' ), 'format' => '', 'current' => $page, 'total' => (int) ceil( $total / 50 ) ) ) ) . '</div>';
+	}
+}
