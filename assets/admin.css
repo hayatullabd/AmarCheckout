@@ -340,3 +340,7 @@ td .ac-miss{display:inline-block;margin:3px 0 0}td .ac-miss:first-child{margin-t
 .ac-lbtns{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:900px){.ac-lead{grid-template-columns:minmax(0,1fr)}}
 .ac-lead .ac-lbtns{width:100%}.ac-main>.ac-hint{margin:-6px 0 12px}
+
+.ac .ac-guard{margin:16px 32px}
+.ac .ac-guard p{margin:0 0 10px}
+.ac .ac-guard p:last-child{margin:0}

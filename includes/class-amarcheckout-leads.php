@@ -24,14 +24,22 @@ class AmarCheckout_Leads {
 			updated_at datetime NOT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY flow_phone (flow_id,phone),
-			KEY status (status,updated_at)
+			KEY status (status,updated_at),
+			KEY updated (updated_at)
 		) " . $wpdb->get_charset_collate() . ';' );
 		dbDelta( "CREATE TABLE {$wpdb->prefix}amarco_daily (
 			flow_id bigint(20) unsigned NOT NULL,
 			day date NOT NULL,
 			stat varchar(20) NOT NULL,
 			value double NOT NULL DEFAULT 0,
-			PRIMARY KEY  (flow_id,day,stat)
+			PRIMARY KEY  (flow_id,day,stat),
+			KEY day (day)
+		) " . $wpdb->get_charset_collate() . ';' );
+		dbDelta( "CREATE TABLE {$wpdb->prefix}amarco_hits (
+			k char(32) NOT NULL,
+			n int(10) unsigned NOT NULL,
+			ends bigint(20) unsigned NOT NULL,
+			PRIMARY KEY  (k)
 		) " . $wpdb->get_charset_collate() . ';' );
 		update_option( 'amarco_db', AMARCHECKOUT_VERSION, true );
 	}
@@ -40,6 +48,12 @@ class AmarCheckout_Leads {
 		global $wpdb;
 		$t   = self::table();
 		$old = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t WHERE flow_id=%d AND phone=%s", $flow_id, $d['phone'] ) );
+		if ( ! $old ) { // Someone sending invented numbers cannot fill the list.
+			if ( AmarCheckout_Guard::full( 'lead', 60 ) ) {
+				return;
+			}
+			AmarCheckout_Guard::hit( 'lead', 10 * MINUTE_IN_SECONDS );
+		}
 		if ( $old && 'converted' !== $old->status ) {
 			// An emptied box does not wipe out what was known, or what staff added on the phone.
 			$was = json_decode( (string) ( $old->data ?? '' ), true );
@@ -122,7 +136,7 @@ class AmarCheckout_Leads {
 
 	/** Old contact details are not kept for ever. Runs once a day. */
 	public static function schedule() {
-		if ( ! wp_next_scheduled( 'amarco_clean' ) ) {
+		if ( ! wp_doing_ajax() && ! wp_next_scheduled( 'amarco_clean' ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'amarco_clean' );
 		}
 	}
@@ -141,6 +155,8 @@ class AmarCheckout_Leads {
 
 	public static function open_count() {
 		global $wpdb;
-		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::table() . " WHERE status='open'" );
+		static $n = null; // Shown twice on our own screens.
+		$n = null === $n ? (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::table() . " WHERE status='open'" ) : $n;
+		return $n;
 	}
 }

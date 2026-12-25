@@ -42,6 +42,9 @@ class AmarCheckout_Updates {
 
 	/** Every hour, at a different minute on each site. */
 	public static function schedule() {
+		if ( wp_doing_ajax() ) {
+			return;
+		}
 		$on = self::get( 'auto' ) && self::get( 'repo' );
 		if ( $on && ! wp_next_scheduled( 'amarco_check' ) ) {
 			wp_schedule_event( time() + wp_rand( 60, HOUR_IN_SECONDS ), 'hourly', 'amarco_check' );
@@ -57,6 +60,9 @@ class AmarCheckout_Updates {
 	public static function check() {
 		if ( self::get( 'auto' ) ) {
 			self::install();
+			if ( ! AmarCheckout_Guard::state() ) {
+				AmarCheckout_Guard::scan(); // First look after an update.
+			}
 		}
 	}
 
@@ -175,7 +181,13 @@ class AmarCheckout_Updates {
 	public static function folder( $source, $remote, $upgrader, $extra = array() ) {
 		global $wp_filesystem;
 		$dir = dirname( self::file() );
-		if ( is_wp_error( $source ) || self::file() !== ( $extra['plugin'] ?? '' ) || basename( $source ) === $dir || '.' === $dir ) {
+		if ( is_wp_error( $source ) || self::file() !== ( $extra['plugin'] ?? '' ) ) {
+			return $source;
+		}
+		if ( ! AmarCheckout_Guard::valid_zip( $source ) ) {
+			return new WP_Error( 'amarco_files', 'The zip is damaged or was changed, so nothing was installed.' );
+		}
+		if ( basename( $source ) === $dir || '.' === $dir ) {
 			return $source;
 		}
 		$to = trailingslashit( $remote ) . $dir;
@@ -183,12 +195,12 @@ class AmarCheckout_Updates {
 	}
 
 	/** Installs the newer version now. Returns array( version, message ). */
-	private static function install( $by_hand = false ) {
+	private static function install( $by_hand = false, $again = false ) {
 		$info = self::fetch();
 		if ( is_wp_error( $info ) ) {
 			return array( AMARCHECKOUT_VERSION, $info->get_error_message() );
 		}
-		if ( ! version_compare( $info['version'], AMARCHECKOUT_VERSION, '>' ) ) {
+		if ( ! version_compare( $info['version'], AMARCHECKOUT_VERSION, $again ? '>=' : '>' ) ) {
 			return array( AMARCHECKOUT_VERSION, '' );
 		}
 		if ( ! $by_hand && self::get( 'skip' ) === $info['version'] ) {
@@ -243,12 +255,20 @@ class AmarCheckout_Updates {
 		return array( AMARCHECKOUT_VERSION, is_wp_error( $done ) ? 'Update failed: ' . $done->get_error_message() : 'WordPress on this site does not allow automatic updates. Update it from its Plugins page.' );
 	}
 
+	public static function action( $again = false ) {
+		return wp_nonce_url( admin_url( 'admin-post.php?action=amarco_update_self' . ( $again ? '&again=1' : '' ) ), 'amarco_update_self' );
+	}
+
 	public static function update_self() {
 		check_admin_referer( 'amarco_update_self' );
 		if ( ! current_user_can( self::CAP ) ) {
 			wp_die( 'You are not allowed to update plugins.' );
 		}
-		list( , $m ) = self::install( true );
+		$again       = ! empty( $_GET['again'] );
+		list( $v, $m ) = self::install( true, $again );
+		if ( '' === $m && ( $again || AMARCHECKOUT_VERSION === $v ) ) {
+			AmarCheckout_Guard::scan();
+		}
 		set_transient( 'amarco_up_' . get_current_user_id(), $m, 60 );
 		wp_safe_redirect( admin_url( 'admin.php?page=amarcheckout-settings&tab=updates&done=' . ( $m ? 'upfail' : 'updated' ) ) );
 		exit;
@@ -306,8 +326,10 @@ class AmarCheckout_Updates {
 		}
 		$o   = self::get();
 		$new = $o['latest'] && version_compare( $o['latest'], AMARCHECKOUT_VERSION, '>' );
-		echo '<div class="ac-f"><ul class="ac-zones"><li><span>Installed on this site</span><b>' . esc_html( AMARCHECKOUT_VERSION ) . '</b></li><li><span>Newest on GitHub<small>' . esc_html( $o['checked'] ? 'Checked ' . human_time_diff( $o['checked'] ) . ' ago' : 'Not checked yet' ) . '</small></span><b>' . esc_html( $o['latest'] ? $o['latest'] : '-' ) . '</b></li></ul>';
-		echo '<a class="ac-btn" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=amarco_update_self' ), 'amarco_update_self' ) ) . '">' . ( $new ? 'Update now' : 'Check now' ) . '</a></div>';
+		echo '<div class="ac-f"><ul class="ac-zones"><li><span>Installed on this site</span><b>' . esc_html( AMARCHECKOUT_VERSION ) . '</b></li><li><span>Newest on GitHub<small>' . esc_html( $o['checked'] ? 'Checked ' . human_time_diff( $o['checked'] ) . ' ago' : 'Not checked yet' ) . '</small></span><b>' . esc_html( $o['latest'] ? $o['latest'] : '-' ) . '</b></li>';
+		$g = AmarCheckout_Guard::state();
+		echo '<li><span>Plugin files<small>' . esc_html( $g ? 'Checked ' . human_time_diff( $g['time'] ) . ' ago. Looked at every day for changes by malware.' : 'Not checked yet' ) . '</small></span><b>' . esc_html( $g ? ( $g['bad'] ? count( $g['bad'] ) . ' changed' : 'Original' ) : '-' ) . '</b></li></ul>';
+		echo '<a class="ac-btn" href="' . esc_url( self::action() ) . '">' . ( $new ? 'Update now' : 'Check now' ) . '</a></div>';
 		if ( $o['skip'] && $o['skip'] === $o['latest'] && $new ) {
 			echo '<div class="ac-note">Version ' . esc_html( $o['skip'] ) . ' did not work on this site, so it is not installed automatically. The next version will be.</div>';
 		}

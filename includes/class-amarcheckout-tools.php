@@ -62,7 +62,7 @@ class AmarCheckout_Tools {
 		}
 		$new = wp_insert_post( array( 'post_type' => 'amarco', 'post_status' => 'draft', 'post_title' => $post->post_title . ' (copy)' ) );
 		update_post_meta( $new, '_amarco', wp_slash( get_post_meta( $post->ID, '_amarco', true ) ) );
-		AmarCheckout_Pages::unpack( $new, AmarCheckout_Pages::pack( $post->ID ) );
+		AmarCheckout_Pages::unpack( $new, AmarCheckout_Pages::pack( $post->ID ), true );
 		wp_safe_redirect( AmarCheckout_Admin::url( array( 'flow' => $new ) ) );
 		exit;
 	}
@@ -141,7 +141,7 @@ class AmarCheckout_Tools {
 			$in['offers'][ $i ]['product'] = $id ? $id : 1; // Placeholder so the row survives sanitising.
 		}
 		foreach ( array( 'bump_product', 'up_product' ) as $k ) {
-			$ref      = $in[ $k ] ?? null;
+			$ref      = is_array( $in[ $k ] ?? null ) ? $in[ $k ] : null;
 			$in[ $k ] = self::find_product( $ref );
 			$missing += $ref && ! $in[ $k ] ? 1 : 0;
 		}
@@ -150,7 +150,7 @@ class AmarCheckout_Tools {
 				$in['offers'][ $i ]['label'] = $names[ $i ];
 			}
 		}
-		if ( ! current_user_can( 'unfiltered_html' ) ) {
+		if ( ! AmarCheckout_Guard::can_code() ) {
 			$in['co_js'] = '';
 			$in['ty_js'] = '';
 		}
@@ -161,7 +161,7 @@ class AmarCheckout_Tools {
 		// Always a draft: prices and delivery charges must be checked for this site first.
 		$new = wp_insert_post( array( 'post_type' => 'amarco', 'post_status' => 'draft', 'post_title' => sanitize_text_field( $data['title'] ?? 'Imported flow' ) ) );
 		update_post_meta( $new, '_amarco', wp_slash( $flow ) );
-		AmarCheckout_Pages::unpack( $new, is_array( $data['steps'] ?? null ) ? $data['steps'] : array() );
+		AmarCheckout_Pages::unpack( $new, is_array( $data['steps'] ?? null ) ? $data['steps'] : array(), AmarCheckout_Guard::can_code() );
 		wp_safe_redirect( AmarCheckout_Admin::url( array( 'flow' => $new, 'imported' => $missing + 1, 'tab' => 'products' ) ) );
 		exit;
 	}
@@ -183,7 +183,7 @@ class AmarCheckout_Tools {
 		if ( 'delete' === ( $_GET['do'] ?? '' ) ) {
 			$wpdb->delete( AmarCheckout_Leads::table(), array( 'id' => $id ) );
 		} else {
-			$wpdb->update( AmarCheckout_Leads::table(), array( 'status' => 'done' ), array( 'id' => $id ) );
+			$wpdb->update( AmarCheckout_Leads::table(), array( 'status' => 'done' ), array( 'id' => $id, 'status' => 'open' ) ); // Never one that became an order.
 		}
 		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url( 'admin.php?page=amarcheckout-leads' ) );
 		exit;

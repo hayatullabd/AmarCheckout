@@ -18,8 +18,8 @@ class AmarCheckout_Reports {
 			$out[ wp_date( 'Y-m-d', $end - $i * DAY_IN_SECONDS ) ] = array( 'views' => 0.0, 'orders' => 0.0, 'revenue' => 0.0 );
 		}
 		$rows = $wpdb->get_results( $wpdb->prepare(
-			"SELECT day, stat, SUM(value) v FROM $t WHERE day BETWEEN %s AND %s AND stat IN ('views','orders','revenue') AND (%d = 0 OR flow_id = %d) GROUP BY day, stat",
-			array_key_first( $out ), array_key_last( $out ), $flow, $flow
+			"SELECT day, stat, SUM(value) v FROM $t WHERE day BETWEEN %s AND %s AND stat IN ('views','orders','revenue') " . ( $flow ? $wpdb->prepare( ' AND flow_id = %d', $flow ) : '' ) . ' GROUP BY day, stat',
+			array_key_first( $out ), array_key_last( $out )
 		) );
 		foreach ( $rows as $r ) {
 			$out[ $r->day ][ $r->stat ] = (float) $r->v;
@@ -81,7 +81,11 @@ class AmarCheckout_Reports {
 
 		$first = $flows ? $flows[0]->ID : 0;
 		$any   = array( 'offer' => 0, 'page' => 0, 'bump' => 0, 'up' => 0, 'order' => 0 );
+		AmarCheckout_Pages::prime( $flows );
 		foreach ( $flows as $p ) {
+			if ( ! in_array( 0, $any, true ) ) {
+				break; // Every step was found: the other flows change nothing.
+			}
 			$f            = AmarCheckout_Flow::get( $p->ID );
 			$page         = AmarCheckout_Pages::get( $p->ID, 'checkout' );
 			$any['offer'] = $any['offer'] ?: ( AmarCheckout_Flow::offers( $f ) ? $p->ID : 0 );
@@ -149,11 +153,13 @@ class AmarCheckout_Reports {
 		echo '<div class="ac-head"><h2>Analytics</h2><div class="ac-do">' . $pick . '</select>' . AmarCheckout_Admin::range_tabs( $one ? add_query_arg( 'only', $one, $base ) : $base, $days ) . '</div></div><section class="ac-card">'; // phpcs:ignore
 		self::chart( $days, $one );
 		echo '</section><section class="ac-card"><div class="ac-cardhead"><h3>By flow</h3></div><div class="ac-scroll ac-plain"><table class="ac-table"><thead><tr><th>Flow</th><th class="n">Visitors</th><th class="n">Orders</th><th class="n">Conversion</th><th class="n">Order bumps</th><th class="n">Upsells</th><th class="n">Order value</th></tr></thead><tbody>';
+		$all  = $days ? AmarCheckout_Flow::all_stats( $days ) : array();
+		$zero = array_fill_keys( array( 'views', 'orders', 'revenue', 'bumps', 'upsells' ), 0.0 );
 		foreach ( $flows as $p ) {
 			if ( $one && $one !== $p->ID ) {
 				continue;
 			}
-			$s = AmarCheckout_Flow::stats( $p->ID, $days );
+			$s = $days ? ( $all[ $p->ID ] ?? array() ) + $zero : AmarCheckout_Flow::stats( $p->ID );
 			echo '<tr><td><a class="ac-name" href="' . esc_url( AmarCheckout_Admin::url( array( 'flow' => $p->ID ) ) ) . '">' . esc_html( $p->post_title ) . '</a></td>';
 			foreach ( array( number_format_i18n( $s['views'] ), number_format_i18n( $s['orders'] ), AmarCheckout_Admin::rate( $s['orders'], $s['views'] ), number_format_i18n( $s['bumps'] ), number_format_i18n( $s['upsells'] ), AmarCheckout_Flow::money( $s['revenue'] ) ) as $c ) {
 				echo '<td class="n">' . esc_html( $c ) . '</td>';

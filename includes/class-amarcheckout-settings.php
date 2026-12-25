@@ -15,7 +15,7 @@ class AmarCheckout_Settings {
 	}
 
 	public static function get( $key = '' ) {
-		$all = array_merge( array( 'base' => 'page', 'noindex' => 0, 'shop_manager' => 1, 'fb' => '', 'ga' => '', 'gmap' => '', 'css' => '', 'js' => '', 'wipe' => 0, 'lead_days' => 60, 'track' => 1 ), (array) get_option( 'amarco_settings', array() ) );
+		$all = array_merge( array( 'base' => 'page', 'noindex' => 0, 'shop_manager' => 1, 'fb' => '', 'ga' => '', 'gmap' => '', 'css' => '', 'js' => '', 'wipe' => 0, 'lead_days' => 60, 'track' => 1, 'max_orders' => 40 ), (array) get_option( 'amarco_settings', array() ) );
 		return $key ? $all[ $key ] : $all;
 	}
 
@@ -40,8 +40,8 @@ class AmarCheckout_Settings {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( 'Only an administrator can change these settings.' );
 		}
-		$in  = wp_unslash( (array) ( $_POST['set'] ?? array() ) ); // phpcs:ignore
-		$tab = sanitize_key( $_POST['tab'] ?? 'general' );
+		$in  = array_filter( wp_unslash( (array) ( $_POST['set'] ?? array() ) ), 'is_string' ); // phpcs:ignore
+		$tab = sanitize_key( is_string( $_POST['tab'] ?? '' ) ? $_POST['tab'] ?? '' : '' );
 		$s   = self::get();
 		$msg = 'saved';
 		switch ( $tab ) {
@@ -67,7 +67,7 @@ class AmarCheckout_Settings {
 				$s['ga'] = preg_match( '/^(G|AW|GT)-[A-Z0-9-]+$/', strtoupper( trim( $in['ga'] ?? '' ) ) ) ? strtoupper( trim( $in['ga'] ) ) : '';
 				break;
 			case 'scripts':
-				if ( current_user_can( 'unfiltered_html' ) ) {
+				if ( AmarCheckout_Guard::can_code() ) {
 					$s['css'] = wp_strip_all_tags( (string) ( $in['css'] ?? '' ) );
 					$s['js']  = trim( (string) ( $in['js'] ?? '' ) );
 				}
@@ -76,7 +76,8 @@ class AmarCheckout_Settings {
 				$msg = AmarCheckout_Updates::save( $in );
 				break;
 			case 'advanced':
-				$s['wipe'] = empty( $in['wipe'] ) ? 0 : 1;
+				$s['wipe']       = empty( $in['wipe'] ) ? 0 : 1;
+				$s['max_orders'] = min( 10000, absint( $in['max_orders'] ?? 40 ) );
 		}
 		update_option( 'amarco_settings', $s, true );
 		wp_safe_redirect( admin_url( 'admin.php?page=amarcheckout-settings&tab=' . $tab . '&done=' . $msg ) );
@@ -219,6 +220,7 @@ class AmarCheckout_Settings {
 				AmarCheckout_Updates::panel();
 				break;
 			case 'advanced':
+				echo '<div class="ac-f"><label for="ac-max">Most orders from one internet connection in 10 minutes</label><input type="number" min="0" max="10000" id="ac-max" name="set[max_orders]" value="' . (int) $s['max_orders'] . '"><small>Stops floods of fake orders. Many mobile customers can share one connection, so keep it well above your busiest 10 minutes. 0 = no limit.</small></div>';
 				$switch( 'wipe', 'Delete AmarCheckout data when the plugin is deleted', 'Off is safer: your flows and steps come back if you install the plugin again. WooCommerce orders are never deleted.' );
 		}
 		echo '</div></section></div></form>';

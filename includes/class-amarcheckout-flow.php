@@ -238,6 +238,7 @@ class AmarCheckout_Flow {
 			'stock'       => array( 'দুঃখিত, এই পণ্যটি এখন স্টকে নেই।', 'Error: out of stock' ),
 			'changed'     => array( 'দাম আপডেট হয়েছে। পেজটি রিফ্রেশ করে আবার অর্ডার করুন।', 'Error: price changed' ),
 			'repeat'      => array( 'এই নম্বর থেকে ইতিমধ্যে একটি অর্ডার করা হয়েছে। আমরা শীঘ্রই আপনার সাথে যোগাযোগ করব।', 'Error: repeat order' ),
+			'many'        => array( 'একসাথে অনেক অর্ডার এসেছে। কিছুক্ষণ পর আবার চেষ্টা করুন।', 'Error: too many orders' ),
 			'busy'        => array( 'আপনার অর্ডার প্রসেস হচ্ছে, একটু অপেক্ষা করুন।', 'Error: still processing' ),
 			'failed'      => array( 'অর্ডার সম্পন্ন হয়নি। আবার চেষ্টা করুন।', 'Error: order failed' ),
 			'network'     => array( 'ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।', 'Error: no internet' ),
@@ -262,10 +263,15 @@ class AmarCheckout_Flow {
 		return '' === $v ? '' : (string) max( 0, (float) wc_format_decimal( $v ) );
 	}
 
+	/** Rows of plain values: a list where a word belongs would stop PHP. */
+	private static function rows( $rows ) {
+		return array_map( function ( $r ) { return array_filter( $r, 'is_scalar' ); }, array_filter( is_array( $rows ) ? $rows : array(), 'is_array' ) );
+	}
+
 	public static function sanitize( $in ) {
 		$out = array();
 		foreach ( self::schema() as $key => $def ) {
-			$v = isset( $in[ $key ] ) ? $in[ $key ] : '';
+			$v = isset( $in[ $key ] ) && is_scalar( $in[ $key ] ) ? $in[ $key ] : '';
 			switch ( $def[0] ) {
 				case 'check':
 					$v = $v ? 1 : 0;
@@ -307,18 +313,18 @@ class AmarCheckout_Flow {
 			}
 			$out[ $key ] = $v;
 		}
-		$out['fields'] = isset( $in['fields'] ) && is_array( $in['fields'] ) ? self::sanitize_fields( $in['fields'] ) : self::first_fields( $in );
+		$out['fields'] = isset( $in['fields'] ) && is_array( $in['fields'] ) ? self::sanitize_fields( self::rows( $in['fields'] ) ) : self::first_fields( $in );
 		$out['texts']  = array();
 		foreach ( self::texts() as $key => $def ) {
-			$v = sanitize_text_field( $in['texts'][ $key ] ?? '' );
+			$v = is_array( $in['texts'] ?? null ) ? sanitize_text_field( $in['texts'][ $key ] ?? '' ) : '';
 			if ( '' !== $v && $v !== $def[0] ) {
 				$out['texts'][ $key ] = $v;
 			}
 		}
 		$out['offers'] = array();
-		foreach ( isset( $in['offers'] ) ? (array) $in['offers'] : array() as $o ) {
+		foreach ( self::rows( $in['offers'] ?? array() ) as $o ) {
 			// A named package stays even without a product, so nothing typed is lost.
-			if ( ! is_array( $o ) || ( empty( $o['product'] ) && '' === trim( $o['label'] ?? '' ) ) ) {
+			if ( empty( $o['product'] ) && '' === trim( $o['label'] ?? '' ) ) {
 				continue;
 			}
 			$out['offers'][] = array(
@@ -336,7 +342,7 @@ class AmarCheckout_Flow {
 			);
 		}
 		$out['shipping'] = array();
-		foreach ( isset( $in['shipping'] ) ? (array) $in['shipping'] : array() as $s ) {
+		foreach ( self::rows( $in['shipping'] ?? array() ) as $s ) {
 			$label = sanitize_text_field( $s['label'] ?? '' );
 			if ( '' !== $label ) {
 				$out['shipping'][] = array( 'label' => $label, 'cost' => self::price( $s['cost'] ?? '' ) ?: '0', 'default' => empty( $s['default'] ) ? 0 : 1 );
@@ -346,7 +352,7 @@ class AmarCheckout_Flow {
 		foreach ( $out['shipping'] as $i => $s ) {
 			$out['shipping'][ $i ]['default'] = $i === $first ? 1 : 0;
 		}
-		$out['gateways'] = array_values( array_map( 'sanitize_key', isset( $in['gateways'] ) ? (array) $in['gateways'] : array( 'cod' ) ) );
+		$out['gateways'] = array_values( array_map( 'sanitize_key', isset( $in['gateways'] ) ? array_filter( (array) $in['gateways'], 'is_scalar' ) : array( 'cod' ) ) );
 		return $out;
 	}
 
@@ -379,6 +385,12 @@ class AmarCheckout_Flow {
 	/** Offers with a purchasable product, keyed by their row number. */
 	public static function offers( $flow ) {
 		$out = array();
+		// Products of the whole form in one go instead of one by one.
+		$ids = array_map( 'intval', array_column( $flow['offers'], 'product' ) );
+		foreach ( array( 'bump', 'up' ) as $x ) {
+			$ids[] = $flow[ $x . '_on' ] ? (int) $flow[ $x . '_product' ] : 0;
+		}
+		_prime_post_caches( array_filter( $ids ) );
 		foreach ( $flow['offers'] as $i => $o ) {
 			$p = wc_get_product( $o['product'] );
 			if ( ! $p || ! in_array( $p->get_status(), array( 'publish', 'private' ), true ) || $p->is_type( array( 'variable', 'grouped', 'external' ) ) ) {
@@ -422,8 +434,11 @@ class AmarCheckout_Flow {
 		global $wpdb;
 		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->prefix}amarco_daily (flow_id,day,stat,value) VALUES (%d,%s,%s,%f) ON DUPLICATE KEY UPDATE value = value + VALUES(value)", $id, current_time( 'Y-m-d' ), $key, $by ) );
 		$key = '_amarco_' . $key;
-		add_post_meta( $id, $key, 0, true );
-		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->postmeta} SET meta_value = meta_value + %f WHERE post_id = %d AND meta_key = %s", $by, $id, $key ) );
+		$sql = $wpdb->prepare( "UPDATE {$wpdb->postmeta} SET meta_value = meta_value + %f WHERE post_id = %d AND meta_key = %s", $by, $id, $key );
+		if ( $by && ! $wpdb->query( $sql ) ) { // The very first one.
+			add_post_meta( $id, $key, 0, true );
+			$wpdb->query( $sql );
+		}
 		wp_cache_delete( $id, 'post_meta' );
 	}
 
@@ -444,7 +459,22 @@ class AmarCheckout_Flow {
 		return $out;
 	}
 
+	/** Totals of all flows for the last N days in one query: flow => numbers. */
+	public static function all_stats( $days ) {
+		global $wpdb;
+		$out = array();
+		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT flow_id, stat, SUM(value) v FROM {$wpdb->prefix}amarco_daily WHERE day >= %s GROUP BY flow_id, stat", wp_date( 'Y-m-d', time() - ( $days - 1 ) * DAY_IN_SECONDS ) ) ) as $r ) {
+			$out[ (int) $r->flow_id ][ $r->stat ] = (float) $r->v;
+		}
+		return $out;
+	}
+
+	/** List for the Elementor panel. Visitors never see it, so nothing is loaded for them. */
 	public static function choices() {
+		static $out = null;
+		if ( null !== $out || ! is_admin() ) {
+			return (array) $out;
+		}
 		$out = array();
 		foreach ( get_posts( array( 'post_type' => self::TYPE, 'numberposts' => 200, 'post_status' => 'publish' ) ) as $p ) {
 			$out[ $p->ID ] = $p->post_title ? $p->post_title : '#' . $p->ID;

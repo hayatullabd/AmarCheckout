@@ -69,6 +69,17 @@ class AmarCheckout_Pages {
 		return $page && in_array( $page->post_type, array( self::TYPE, 'page' ), true ) && 'trash' !== $page->post_status ? $page : null;
 	}
 
+	/** Loads the steps of many flows in one query. */
+	public static function prime( $flows ) {
+		$ids = array();
+		foreach ( $flows as $p ) {
+			foreach ( self::KINDS as $kind => $label ) {
+				$ids[] = (int) get_post_meta( $p->ID, '_amarco_page_' . $kind, true );
+			}
+		}
+		_prime_post_caches( array_filter( $ids ), false, false );
+	}
+
 	public static function link( $flow_id, $kind ) {
 		return wp_nonce_url( admin_url( "admin-post.php?action=amarco_page&kind=$kind&id=$flow_id" ), 'amarco_page' );
 	}
@@ -166,15 +177,15 @@ class AmarCheckout_Pages {
 		return $out;
 	}
 
-	public static function unpack( $flow_id, $steps, $suffix = '' ) {
+	public static function unpack( $flow_id, $steps, $trusted ) {
 		foreach ( self::KINDS as $kind => $label ) {
 			$s = $steps[ $kind ] ?? null;
-			if ( ! is_array( $s ) || ! current_user_can( 'unfiltered_html' ) ) { // Designs can hold scripts.
+			if ( ! is_array( $s ) || ! $trusted ) { // Designs can hold scripts.
 				self::create( $flow_id, $kind );
 				continue;
 			}
-			$body = preg_replace( '/\[amarcheckout id="\d+"\]/', '[amarcheckout id="' . (int) $flow_id . '"]', (string) ( $s['content'] ?? '' ) );
-			$page = wp_insert_post( wp_slash( array( 'post_type' => self::TYPE, 'post_status' => 'publish', 'post_title' => sanitize_text_field( $s['title'] ?? $label ) . $suffix, 'post_name' => sanitize_title( $s['slug'] ?? '' ), 'post_content' => $body ) ) );
+			$body = preg_replace( '/\[amarcheckout id="\d+"\]/', '[amarcheckout id="' . (int) $flow_id . '"]', is_string( $s['content'] ?? '' ) ? $s['content'] ?? '' : '' );
+			$page = wp_insert_post( wp_slash( array( 'post_type' => self::TYPE, 'post_status' => 'publish', 'post_title' => sanitize_text_field( $s['title'] ?? $label ), 'post_name' => sanitize_title( is_string( $s['slug'] ?? '' ) ? $s['slug'] ?? '' : '' ), 'post_content' => $body ) ) );
 			self::attach( $page, $flow_id, $kind );
 			if ( ! empty( $s['design'] ) && is_array( $s['design'] ) ) {
 				$tpl = sanitize_key( $s['template'] ?? '' );
@@ -285,7 +296,7 @@ class AmarCheckout_Pages {
 		}
 		$path = trim( (string) wp_parse_url( $_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH ), '/' ); // phpcs:ignore
 		$slug = sanitize_title( urldecode( basename( $path ) ) );
-		if ( '' === $slug ) {
+		if ( '' === $slug || strpos( basename( $path ), '.' ) ) { // Missing pictures and scripts are not steps.
 			return;
 		}
 		$q     = array( 'post_type' => array( self::TYPE, 'page' ), 'post_status' => 'publish', 'numberposts' => 1, 'fields' => 'ids' );
@@ -304,7 +315,10 @@ class AmarCheckout_Pages {
 			if ( isset( $_POST['amarco_page'][ $kind ] ) ) { // phpcs:ignore
 				$p   = absint( $_POST['amarco_page'][ $kind ] ); // phpcs:ignore
 				$now = self::get( $flow_id, $kind );
-				if ( $p && in_array( get_post_type( $p ), array( 'page', self::TYPE ), true ) ) {
+				if ( $p && ( ! $now || $now->ID !== $p ) && ( ! in_array( get_post_type( $p ), array( 'page', self::TYPE ), true ) || ! current_user_can( 'edit_post', $p ) ) ) {
+					continue; // Not a page this person may use.
+				}
+				if ( $p ) {
 					update_post_meta( $flow_id, '_amarco_page_' . $kind, $p );
 				} elseif ( $now ) {
 					delete_post_meta( $flow_id, '_amarco_page_' . $kind );

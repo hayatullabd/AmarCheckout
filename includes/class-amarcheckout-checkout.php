@@ -518,7 +518,7 @@ class AmarCheckout_Checkout {
 		}
 		return array(
 			'items' => implode( ', ', $items ),
-			'data'  => array( 'v' => $all, 'o' => $picked, 's' => self::post( 'shipping' ), 'b' => self::post( 'bump' ) ? 1 : 0, 'c' => self::post( 'coupon' ), 'u' => null === $utm ? self::utm() : $utm ),
+			'data'  => array( 'v' => $all, 'o' => $picked, 's' => mb_substr( self::post( 'shipping' ), 0, 100 ), 'b' => self::post( 'bump' ) ? 1 : 0, 'c' => mb_substr( self::post( 'coupon' ), 0, 100 ), 'u' => null === $utm ? self::utm() : $utm ),
 		);
 	}
 
@@ -618,7 +618,14 @@ class AmarCheckout_Checkout {
 			self::fail( 'failed' );
 		}
 
-		// The same submission sent twice (slow network, retry) returns the first order.
+		// One order at a time per phone: two parallel clicks, or a retry on a slow network, cannot both create one.
+		global $wpdb;
+		$lock = 'amarco_' . md5( $flow['id'] . self::phone( self::post( 'phone' ), $flow['bd_phone'] ) );
+		if ( '0' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $lock ) ) ) {
+			self::fail( 'busy' );
+		}
+
+		// The same submission sent twice returns the first order. Read inside the lock, so it is always the newest answer.
 		$rid = substr( preg_replace( '/[^a-z0-9]/', '', self::post( 'rid' ) ), 0, 40 );
 		if ( strlen( $rid ) < 12 ) {
 			self::fail( 'failed' );
@@ -649,6 +656,11 @@ class AmarCheckout_Checkout {
 			self::fail( 'changed' );
 		}
 
+		// Invented orders: a person never needs this many, even many customers behind one mobile address.
+		if ( AmarCheckout_Guard::full( 'order', (int) AmarCheckout_Settings::get( 'max_orders' ) ) || AmarCheckout_Guard::full( 'phone', 6, $phone ) ) {
+			self::fail( 'many' );
+		}
+
 		if ( $flow['block_hours'] ) {
 			$recent = wc_get_orders( array(
 				'billing_phone' => $phone,
@@ -666,13 +678,6 @@ class AmarCheckout_Checkout {
 			$n = wc_get_notices( 'error' );
 			wc_clear_notices();
 			wp_send_json_error( array( 'message' => $n ? wp_strip_all_tags( $n[0]['notice'] ) : self::messages()['payment'] ) );
-		}
-
-		// Atomic lock: two parallel clicks from one phone cannot both create an order.
-		global $wpdb;
-		$lock = 'amarco_' . md5( $flow['id'] . $phone );
-		if ( '0' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $lock ) ) ) {
-			self::fail( 'busy' );
 		}
 
 		$order = null;
@@ -731,6 +736,8 @@ class AmarCheckout_Checkout {
 		set_transient( 'amarco_r_' . $rid, $out, HOUR_IN_SECONDS );
 		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
 
+		AmarCheckout_Guard::hit( 'order', 10 * MINUTE_IN_SECONDS );
+		AmarCheckout_Guard::hit( 'phone', HOUR_IN_SECONDS, $phone );
 		AmarCheckout_Leads::convert( $flow['id'], $phone );
 		self::count_order( $flow, $order, $p );
 		wp_send_json_success( $out );
@@ -761,8 +768,20 @@ class AmarCheckout_Checkout {
 		return '' !== $code && ( $flow['coupon_on'] || wc_format_coupon_code( $flow['coupon_auto'] ) === $code ) ? $code : '';
 	}
 
-	/** Discount of a WooCommerce coupon on these lines, or null when it is not valid for them. */
+	/** Discount of a WooCommerce coupon on these lines, or null. After many wrong codes from one place, guessing stops. */
 	private static function discount( $code, $lines ) {
+		$guess = wc_format_coupon_code( self::$flow['coupon_auto'] ?? '' ) !== $code;
+		if ( $guess && AmarCheckout_Guard::full( 'coupon', 60 ) ) {
+			return null;
+		}
+		$d = self::try_coupon( $code, $lines );
+		if ( $guess && ! $d ) {
+			AmarCheckout_Guard::hit( 'coupon', 10 * MINUTE_IN_SECONDS );
+		}
+		return $d;
+	}
+
+	private static function try_coupon( $code, $lines ) {
 		$coupon = new WC_Coupon( $code );
 		if ( ! $coupon->get_id() ) {
 			return null;

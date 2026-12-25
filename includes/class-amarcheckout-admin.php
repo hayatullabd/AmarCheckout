@@ -32,7 +32,7 @@ class AmarCheckout_Admin {
 	}
 
 	public static function menu() {
-		$n     = AmarCheckout_Leads::open_count();
+		$n     = current_user_can( self::CAP ) ? AmarCheckout_Leads::open_count() : 0;
 		$badge = $n ? ' <span class="awaiting-mod">' . $n . '</span>' : '';
 		add_menu_page( 'AmarCheckout', 'AmarCheckout', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ), 'dashicons-cart', 56 );
 		add_submenu_page( 'amarcheckout', 'AmarCheckout', 'Dashboard', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ) );
@@ -125,7 +125,7 @@ class AmarCheckout_Admin {
 		switch ( $def[0] ) {
 			case 'css':
 			case 'js':
-				$lock = 'js' === $def[0] && ! current_user_can( 'unfiltered_html' );
+				$lock = 'js' === $def[0] && ! AmarCheckout_Guard::can_code();
 				$in   = "<textarea class='ac-codebox' rows='8' spellcheck='false' $base" . ( $lock ? ' readonly' : '' ) . '>' . esc_textarea( $v ) . '</textarea>';
 				break;
 			case 'textarea':
@@ -210,6 +210,7 @@ class AmarCheckout_Admin {
 			echo '<a href="' . esc_url( admin_url( 'admin.php?page=' . $p ) ) . '"' . ( $p === $on ? ' aria-current="page"' : '' ) . '>' . esc_html( $l ) . ( 'amarcheckout-leads' === $p && $n ? '<em>' . (int) $n . '</em>' : '' ) . '</a>';
 		}
 		echo '</nav><span class="ac-ver">v' . esc_html( AMARCHECKOUT_VERSION ) . '</span></header>';
+		AmarCheckout_Guard::notice();
 		if ( 'amarcheckout-settings' === $screen ) {
 			AmarCheckout_Settings::screen();
 		} elseif ( $edit ) {
@@ -266,12 +267,13 @@ class AmarCheckout_Admin {
 		echo '<section class="ac-card"><div class="ac-tools"><h2>Flows</h2><button type="button" class="ac-btn ac-pri" data-open="ac-new">' . self::icon( 'plus' ) . 'New flow</button><span class="ac-gap"></span>'; // phpcs:ignore
 		echo '<select class="ac-filter" aria-label="Status"><option value="">All (' . count( $posts ) . ')</option><option value="publish">Published</option><option value="draft">Draft</option></select><label class="ac-search">' . self::icon( 'search' ) . '<input type="text" placeholder="Search flows" aria-label="Search flows"></label>' . $import . '</div>'; // phpcs:ignore
 		echo '<div class="ac-scroll ac-plain"><table class="ac-table ac-flows"><thead><tr><th>Name</th><th>Last updated</th><th>Live</th><th class="n">Visitors</th><th class="n">Orders</th><th class="n">Order value</th><th class="n">Actions</th></tr></thead><tbody>';
+		AmarCheckout_Pages::prime( $posts );
 		foreach ( $posts as $p ) {
-			$s    = AmarCheckout_Flow::stats( $p->ID );
+			$s    = AmarCheckout_Flow::stats( $p->ID ); // Already loaded with the list.
 			$f    = AmarCheckout_Flow::get( $p->ID );
 			$edit = self::url( array( 'flow' => $p->ID ) );
 			$page = AmarCheckout_Pages::get( $p->ID, 'checkout' );
-			$n    = 2 + ( AmarCheckout_Flow::extra( $f, 'up' ) ? 1 : 0 );
+			$n    = 2 + ( $f['up_on'] && $f['up_product'] ? 1 : 0 );
 			echo '<tr data-status="' . esc_attr( $p->post_status ) . '" data-name="' . esc_attr( mb_strtolower( $p->post_title ) ) . '"><td><a class="ac-name" href="' . esc_url( $edit ) . '">' . esc_html( $p->post_title ? $p->post_title : '#' . $p->ID ) . '</a><small>' . (int) $n . ' steps</small></td>';
 			echo '<td>' . esc_html( human_time_diff( get_post_datetime( $p, 'modified' )->getTimestamp() ) ) . ' ago</td><td>' . self::switcher( '', 'publish' === $p->post_status, 'Live', 'class="ac-live" data-id="' . (int) $p->ID . '"' ) . '</td>'; // phpcs:ignore
 			echo '<td class="n">' . esc_html( number_format_i18n( $s['views'] ) ) . '</td><td class="n">' . esc_html( number_format_i18n( $s['orders'] ) ) . '</td><td class="n">' . esc_html( AmarCheckout_Flow::money( $s['revenue'] ) ) . '</td><td class="ac-acts">';
@@ -800,14 +802,14 @@ class AmarCheckout_Admin {
 			wp_send_json_error( array( 'message' => 'The server cut the form short (max_input_vars). Nothing was changed.' ) );
 		}
 		$new = AmarCheckout_Flow::sanitize( wp_unslash( (array) $_POST['amarco'] ) ); // phpcs:ignore
-		if ( ! current_user_can( 'unfiltered_html' ) ) { // Scripts stay as a trusted user left them.
+		if ( ! AmarCheckout_Guard::can_code() ) { // Scripts stay as a trusted user left them.
 			$old          = AmarCheckout_Flow::get( $id );
 			$new['co_js'] = $old['co_js'];
 			$new['ty_js'] = $old['ty_js'];
 		}
 		update_post_meta( $id, '_amarco', wp_slash( $new ) );
 		AmarCheckout_Pages::save( $id );
-		wp_update_post( array( 'ID' => $id, 'post_title' => sanitize_text_field( $_POST['title'] ?? '' ), 'post_status' => empty( $_POST['live'] ) ? 'draft' : 'publish' ) ); // phpcs:ignore
+		wp_update_post( array( 'ID' => $id, 'post_title' => wp_slash( sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) ) ), 'post_status' => empty( $_POST['live'] ) ? 'draft' : 'publish' ) ); // phpcs:ignore
 		self::$flow = AmarCheckout_Flow::get( $id );
 		ob_start();
 		self::panel_steps();

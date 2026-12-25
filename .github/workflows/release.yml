@@ -49,8 +49,22 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/out/amarcheckout
-          git archive HEAD amarcheckout.php uninstall.php readme.txt includes assets | tar -x -C /tmp/out/amarcheckout
+          git archive HEAD amarcheckout.php uninstall.php index.php checksums.json readme.txt includes assets | tar -x -C /tmp/out/amarcheckout
           cd /tmp/out && zip -qr amarcheckout.zip amarcheckout && unzip -l amarcheckout.zip
+
+      - name: Check the file list
+        if: steps.v.outputs.new == 'yes'
+        run: |
+          set -euo pipefail
+          # Sites refuse a zip that does not match checksums.json exactly, so a wrong list must stop the release here.
+          cd /tmp/out/amarcheckout
+          python3 - "${{ steps.v.outputs.version }}" <<'PY'
+          import hashlib, json, pathlib, sys
+          d = json.load(open('checksums.json'))
+          have = {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('.').rglob('*') if p.is_file() and p.name != 'checksums.json'}
+          if d['version'] != sys.argv[1] or d['files'] != have:
+              sys.exit('::error::checksums.json does not match the files or the version.')
+          PY
 
       - name: Publish
         if: steps.v.outputs.new == 'yes'
