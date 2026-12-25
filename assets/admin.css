@@ -137,8 +137,8 @@ a.ac-name:hover{color:var(--acc)!important}
 .ac-f>small{margin-top:5px}
 .ac-f-switch>small{padding-left:45px;margin-top:1px}
 .ac-inline{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px}
-.ac :is(input[type=text],input[type=url],input[type=number],input[type=password],textarea,select){width:100%;max-width:none;min-height:40px;margin:0;padding:7px 11px;border:1px solid #c2cbc5;border-radius:8px;background-color:#fff;color:var(--ink);font-size:14px;line-height:1.5;box-shadow:none}
-.ac :is(input[type=text],input[type=url],input[type=number],input[type=password],textarea,select):focus{border-color:var(--acc);outline:0;box-shadow:none}
+.ac :is(input[type=text],input[type=url],input[type=number],input[type=password],input[type=tel],input[type=email],textarea,select){width:100%;max-width:none;min-height:40px;margin:0;padding:7px 11px;border:1px solid #c2cbc5;border-radius:8px;background-color:#fff;color:var(--ink);font-size:14px;line-height:1.5;box-shadow:none}
+.ac :is(input[type=text],input[type=url],input[type=number],input[type=password],input[type=tel],input[type=email],textarea,select):focus{border-color:var(--acc);outline:0;box-shadow:none}
 .ac ::placeholder{color:#717c75;opacity:1}
 .ac-money{position:relative}
 .ac-money b{position:absolute;left:11px;top:0;line-height:40px;color:var(--mut);font-weight:500}
@@ -330,3 +330,13 @@ button.ac-tile:hover{border-color:#b9c6be}
 .ac-slugrow>input{flex:1 1 300px;width:auto!important}
 .ac-mapresult:empty{display:none!important}
 .ac-zones+.ac-btn{margin-top:10px}
+.ac-miss{font-style:normal;font-size:12px;font-weight:600;color:#a12622;background:#fdeceb;border-radius:99px;padding:1px 8px;margin-left:4px}.ac-miss[hidden]{display:none}
+td .ac-miss{display:inline-block;margin:3px 0 0}td .ac-miss:first-child{margin-top:0}
+.ac-backlink{display:inline-flex;align-items:center;gap:4px;margin-bottom:8px;color:#5b675f;text-decoration:none}
+.ac-lead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}.ac-lead .ac-card{margin:0}
+.ac-pick label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;margin:0;cursor:pointer}.ac-pick li>input{width:70px!important;flex:none}.ac-pick li label span{min-width:0;overflow-wrap:anywhere}
+.ac-lsum{list-style:none;margin:0;padding:0;width:100%}.ac-lsum li{display:flex;justify-content:space-between;gap:12px;margin:0;padding:5px 0}.ac-lsum .ac-ltotal{margin-top:4px;padding-top:10px;border-top:1px solid var(--line);font-size:17px;font-weight:700}
+.ac-lsum li b{font-weight:600;white-space:nowrap}.ac-lnote,.ac-lerr{margin:0;color:#a12622}.ac-lerr{width:100%;padding:10px 12px;border-radius:8px;background:#fdeceb;font-weight:600}
+.ac-lbtns{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:900px){.ac-lead{grid-template-columns:minmax(0,1fr)}}
+.ac-lead .ac-lbtns{width:100%}.ac-main>.ac-hint{margin:-6px 0 12px}

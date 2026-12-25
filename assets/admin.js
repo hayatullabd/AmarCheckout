@@ -291,3 +291,69 @@ jQuery(function ($) {
 
 	open($form.data('tab'));
 });
+
+/* Incomplete order: edit on the phone, then confirm. Prices always come from the server. */
+jQuery(function ($) {
+	'use strict';
+	var $f = $('.ac-lead'), turn = 0, timer, shown = 0, busy = false;
+	if (!$f.length) { return; }
+	var $areas = $f.find('.ac-larea'), $list = $areas.find('ul'), $sum = $f.find('.ac-lsum'), $err = $f.find('.ac-lerr'), $note = $f.find('.ac-lnote'), first = $areas.data('on');
+
+	function ask(what) {
+		var x = new FormData($f[0]);
+		if (first !== '' && !x.has('shipping')) { x.set('shipping', first); }
+		x.set('action', 'amarco_confirm');
+		x.set('_ajax_nonce', $f.data('nonce'));
+		x.set('do', what);
+		x.set('shown', shown);
+		return $.ajax({ url: ajaxurl, method: 'POST', data: x, processData: false, contentType: false, dataType: 'json' });
+	}
+	function line(a, b, c) { return $('<li>').addClass(c || '').append($('<span>').text(a), $('<b>').text(b)); }
+	function price() {
+		var my = ++turn;
+		ask('price').done(function (r) {
+			if (my !== turn) { return; }
+			if (!r || !r.success) { fail(r && r.data); return; }
+			shown = r.data.shown;
+			first = '';
+			$list.empty();
+			$.each(r.data.areas, function (i, s) {
+				$list.append($('<li>').append($('<label>').append($('<input type="radio" name="shipping">').val(s.id).prop('checked', s.on), $('<span>').text(s.label)), $('<b>').text(s.cost)));
+			});
+			$areas.prop('hidden', !r.data.areas.length);
+			$note.text(r.data.note).prop('hidden', !r.data.note);
+			$sum.empty().append($.map(r.data.rows, function (l) { return line(l[0], l[1]); }), line('Total', r.data.total, 'ac-ltotal'));
+		}).fail(function () { fail(); });
+	}
+	function fail(d) {
+		$err.text(d && d.message || 'No answer. Reload the page and try again.').prop('hidden', false);
+		if (d && d.field) { $f.find('[name="' + d.field + '"]').first().trigger('focus'); }
+	}
+	function miss() {
+		$f.find('[data-req]').each(function () { $(this).closest('.ac-f').find('.ac-miss').prop('hidden', $.trim(this.value) !== ''); });
+	}
+	$f.on('input change', function (e) {
+		$err.prop('hidden', true);
+		miss();
+		if (/^(offer|qty|bump|coupon|shipping|district)/.test(e.target.name)) {
+			clearTimeout(timer);
+			timer = setTimeout(price, e.type === 'input' ? 350 : 0);
+		}
+	}).on('submit', function (e) { e.preventDefault(); }).on('click', '[data-do]', function () {
+		var what = this.dataset.do, $b = $(this), text = $b.text();
+		if (busy) { return; }
+		busy = true;
+		$err.prop('hidden', true);
+		$f.find('[data-do]').prop('disabled', true);
+		$b.text(what === 'order' ? 'Making the order...' : 'Saving...');
+		ask(what).done(function (r) {
+			if (r && r.success && r.data.go) { location.href = r.data.go; return; }
+			done();
+			if (!r || !r.success) { fail(r && r.data); if (what === 'order') { price(); } return; }
+			$('.ac-toast').text(r.data.message).removeClass('bad').addClass('show');
+			setTimeout(function () { $('.ac-toast').removeClass('show'); }, 2200);
+		}).fail(function () { done(); fail(); });
+		function done() { busy = false; $f.find('[data-do]').prop('disabled', false); $b.text(text); }
+	});
+	price();
+});

@@ -838,8 +838,99 @@ class AmarCheckout_Admin {
 		echo '<div class="ac-f"><label for="ac-file">Export file from another site</label><input type="file" id="ac-file" name="flow_file" accept=".json" required><small>On the other site: Flows, open the menu beside the flow, then Export. Products are matched by SKU, then by exact name.</small></div><div class="ac-f"><button class="ac-btn ac-pri">Import</button></div></form></div></section></div>';
 	}
 
+	/** One incomplete order: complete it on the phone, then make the WooCommerce order. */
+	private static function lead_form( $r ) {
+		$back = admin_url( 'admin.php?page=amarcheckout-leads' );
+		$ok   = 'amarco' === get_post_type( $r->flow_id );
+		$flow = AmarCheckout_Flow::get( $r->flow_id );
+		$offers = $ok ? AmarCheckout_Flow::offers( $flow ) : array();
+		$v    = AmarCheckout_Leads::answers( $r );
+		$d    = json_decode( $r->data, true );
+		$d    = is_array( $d ) ? $d : array();
+		$wa   = preg_match( '/^01/', $r->phone ) ? '88' . $r->phone : ltrim( $r->phone, '+' );
+		$pick = array();
+		foreach ( $d['o'] ?? array() as $o ) {
+			$i = isset( $offers[ $o['i'] ] ) && (int) $offers[ $o['i'] ]['product'] === (int) $o['p'] ? $o['i'] : null;
+			foreach ( null === $i ? $offers : array() as $k => $x ) { // The rows of the flow were moved since.
+				$i = null === $i && (int) $x['product'] === (int) $o['p'] ? $k : $i;
+			}
+			if ( null !== $i ) {
+				$pick[ $i ] = (int) $o['q'];
+			}
+		}
+		foreach ( $d ? array() : $offers as $k => $x ) { // Entry from an older version: only the names were kept.
+			if ( preg_match( '/(?:^|, )' . preg_quote( $x['name'], '/' ) . ' x (\\d+)/u', $r->items, $m ) ) {
+				$pick[ $k ] = (int) $m[1];
+			}
+		}
+		if ( ! $pick && $offers ) {
+			$pick = array( array_key_first( $offers ) => 1 );
+		}
+		echo '<a class="ac-backlink" href="' . esc_url( $back ) . '">' . self::icon( 'back' ) . 'Incomplete orders</a>'; // phpcs:ignore
+		self::title( $r->name ? $r->name : $r->phone, '<div class="ac-acts"><a class="ac-btn" href="tel:' . esc_attr( $r->phone ) . '">Call ' . esc_html( $r->phone ) . '</a><a class="ac-btn" target="_blank" rel="noopener" href="https://wa.me/' . esc_attr( $wa ) . '">WhatsApp</a></div>' );
+		if ( 'converted' === $r->status || ! $offers ) {
+			echo '<div class="ac-note">' . ( $offers ? 'This entry is already an order.' : 'The flow or its products are gone, so this entry cannot become an order here.' ) . '</div>';
+			return;
+		}
+		$recent = wc_get_orders( array( 'billing_phone' => $r->phone, 'date_created' => '>' . ( time() - 7 * DAY_IN_SECONDS ), 'status' => array( 'wc-pending', 'wc-processing', 'wc-on-hold', 'wc-completed' ), 'limit' => 1 ) );
+		if ( $recent ) {
+			echo '<div class="ac-note">This number already ordered ' . esc_html( human_time_diff( $recent[0]->get_date_created()->getTimestamp() ) ) . ' ago: <a href="' . esc_url( $recent[0]->get_edit_order_url() ) . '">order #' . esc_html( $recent[0]->get_order_number() ) . '</a>. Check that this is not the same order.</div>';
+		}
+		$n = 0;
+		echo '<form class="ac-lead" data-nonce="' . esc_attr( wp_create_nonce( 'amarco_confirm' ) ) . '" novalidate><input type="hidden" name="lead" value="' . (int) $r->id . '"><section class="ac-card"><header><h3>Customer</h3></header><div class="ac-body">';
+		foreach ( AmarCheckout_Checkout::fields( $flow ) as $f ) {
+			$x    = (string) ( $v[ $f['name'] ] ?? '' );
+			$id   = 'ac-l-' . $f['name'];
+			$attr = 'id="' . esc_attr( $id ) . '" name="' . esc_attr( $f['name'] ) . '"' . ( $f['req'] ? ' data-req="1"' : '' );
+			if ( 'checkbox' === $f['type'] ) {
+				echo '<div class="ac-f"><label class="ac-switch"><input type="checkbox" value="1" ' . $attr . checked( $x, '1', false ) . '><i></i><span>' . esc_html( $f['label'] ) . '</span></label></div>'; // phpcs:ignore
+				continue;
+			}
+			echo '<div class="ac-f' . ( $f['half'] ? ' ac-half' : '' ) . '"><label for="' . esc_attr( $id ) . '">' . esc_html( $f['label'] ) . ( $f['req'] ? ' <em class="ac-miss"' . ( '' === $x ? '' : ' hidden' ) . '>Missing</em>' : '' ) . '</label>';
+			if ( 'textarea' === $f['type'] ) {
+				echo '<textarea rows="2" ' . $attr . '>' . esc_textarea( $x ) . '</textarea>'; // phpcs:ignore
+			} elseif ( in_array( $f['type'], array( 'select', 'district' ), true ) ) {
+				$opts = AmarCheckout_Flow::options( $f );
+				$opts = 'district' === $f['type'] ? AmarCheckout_Checkout::districts() : array_combine( $opts, $opts );
+				echo '<select ' . $attr . '><option value="">Choose</option>'; // phpcs:ignore
+				foreach ( $opts as $ov => $ol ) {
+					echo '<option value="' . esc_attr( $ov ) . '" ' . selected( $x, (string) $ov, false ) . '>' . esc_html( html_entity_decode( $ol ) ) . '</option>';
+				}
+				echo '</select>';
+			} else {
+				echo '<input type="' . esc_attr( $f['type'] ) . '" ' . $attr . ' value="' . esc_attr( $x ) . '">'; // phpcs:ignore
+			}
+			echo '</div>';
+		}
+		echo '</div></section><section class="ac-card"><header><h3>Order</h3></header><div class="ac-body"><div class="ac-f"><label>Product</label><ul class="ac-zones ac-pick">';
+		foreach ( $offers as $i => $o ) {
+			$on = isset( $pick[ $i ] ) && ( 'multi' === $flow['mode'] || 0 === $n++ );
+			echo '<li><label><input type="' . ( 'multi' === $flow['mode'] ? 'checkbox' : 'radio' ) . '" name="offer[]" value="' . (int) $i . '" ' . checked( $on, true, false ) . '><span>' . esc_html( $o['name'] ) . '<small>' . esc_html( AmarCheckout_Flow::money( $o['amount'] ) . ( $o['in_stock'] ? '' : ', out of stock' ) ) . '</small></span></label>' . ( $flow['qty'] ? '<input type="number" min="1" max="50" name="qty[' . (int) $i . ']" value="' . (int) ( $pick[ $i ] ?? 1 ) . '" aria-label="Quantity">' : '' ) . '</li>';
+		}
+		echo '</ul></div>';
+		$bump = AmarCheckout_Flow::extra( $flow, 'bump' );
+		if ( $bump ) {
+			echo '<div class="ac-f">' . self::switcher( 'bump', ! empty( $d['b'] ), 'Add ' . $bump['name'] . ' (' . AmarCheckout_Flow::money( $bump['amount'] ) . ')' ) . '</div>'; // phpcs:ignore
+		}
+		$code = ! empty( $d['c'] ) ? $d['c'] : $flow['coupon_auto'];
+		if ( $flow['coupon_on'] || $code ) {
+			echo '<div class="ac-f"><label for="ac-l-coupon">Coupon</label><input type="text" id="ac-l-coupon" name="coupon" value="' . esc_attr( $code ) . '"></div>';
+		}
+		echo '<div class="ac-f ac-larea" hidden data-on="' . esc_attr( $d['s'] ?? '' ) . '"><label>Delivery</label><ul class="ac-zones ac-pick"></ul></div><div class="ac-f"><p class="ac-lnote" hidden></p><ul class="ac-lsum" aria-live="polite"></ul></div>';
+		echo '<p class="ac-lerr" role="alert" hidden></p><div class="ac-lbtns"><button type="button" class="ac-btn ac-pri" data-do="order">Confirm order</button><button type="button" class="ac-btn" data-do="save">Save only</button></div><small class="ac-hint">Makes a cash on delivery order in WooCommerce.</small></div></section></form>';
+	}
+
 	private static function leads() {
 		global $wpdb;
+		$one = AmarCheckout_Leads::find( absint( $_GET['lead'] ?? 0 ) ); // phpcs:ignore
+		if ( $one ) {
+			self::lead_form( $one );
+			return;
+		}
+		$made = wc_get_order( absint( $_GET['ordered'] ?? 0 ) ); // phpcs:ignore
+		if ( $made ) {
+			echo '<div class="ac-note ok" role="status">Order <a href="' . esc_url( $made->get_edit_order_url() ) . '">#' . esc_html( $made->get_order_number() ) . '</a> is in WooCommerce.</div>';
+		}
 		$t     = AmarCheckout_Leads::table();
 		$tab   = isset( $_GET['tab'] ) && 'done' === $_GET['tab'] ? 'done' : 'open'; // phpcs:ignore
 		$page  = max( 1, absint( $_GET['paged'] ?? 1 ) ); // phpcs:ignore
@@ -856,10 +947,13 @@ class AmarCheckout_Admin {
 			return;
 		}
 		echo '<div class="ac-scroll"><table class="ac-table"><thead><tr><th>Customer</th><th>Address</th><th>Package</th><th>Last seen</th><th></th></tr></thead><tbody>';
+		$flows = array();
 		foreach ( $rows as $r ) {
+			$flows[ $r->flow_id ] = $flows[ $r->flow_id ] ?? AmarCheckout_Flow::get( $r->flow_id );
+			$miss = AmarCheckout_Leads::missing( $r, $flows[ $r->flow_id ] );
 			$wa = preg_match( '/^01/', $r->phone ) ? '88' . $r->phone : ltrim( $r->phone, '+' );
-			echo '<tr><td><b class="ac-name">' . esc_html( $r->phone ) . '</b><small>' . esc_html( $r->name ) . '</small></td><td>' . esc_html( $r->address ) . '</td><td>' . esc_html( $r->items ) . '<small>' . esc_html( get_the_title( $r->flow_id ) ) . '</small></td><td>' . esc_html( human_time_diff( strtotime( $r->updated_at . ' UTC' ) ) ) . ' ago</td><td class="ac-acts"><a class="ac-btn" href="tel:' . esc_attr( $r->phone ) . '">Call</a><a class="ac-btn" target="_blank" rel="noopener" href="https://wa.me/' . esc_attr( $wa ) . '">WhatsApp</a>';
-			echo ( 'open' === $tab ? '<a class="ac-btn ac-pri" href="' . esc_url( AmarCheckout_Tools::action_url( 'lead', $r->id, '&do=done' ) ) . '">Handled</a>' : '' ) . '<a class="ac-btn ac-red" href="' . esc_url( AmarCheckout_Tools::action_url( 'lead', $r->id, '&do=delete' ) ) . '">Delete</a></td></tr>';
+			echo '<tr><td><b class="ac-name">' . esc_html( $r->phone ) . '</b><small>' . esc_html( $r->name ) . '</small></td><td>' . esc_html( $r->address ) . ( $miss ? '<em class="ac-miss">Missing: ' . esc_html( implode( ', ', $miss ) ) . '</em>' : '' ) . '</td><td>' . esc_html( $r->items ) . '<small>' . esc_html( get_the_title( $r->flow_id ) ) . '</small></td><td>' . esc_html( human_time_diff( strtotime( $r->updated_at . ' UTC' ) ) ) . ' ago</td><td class="ac-acts"><a class="ac-btn" href="tel:' . esc_attr( $r->phone ) . '">Call</a><a class="ac-btn" target="_blank" rel="noopener" href="https://wa.me/' . esc_attr( $wa ) . '">WhatsApp</a>';
+			echo '<a class="ac-btn ac-pri" href="' . esc_url( $base . '&lead=' . $r->id ) . '">Edit &amp; confirm</a><details class="ac-menu"><summary aria-label="More actions" title="More">' . self::icon( 'dots' ) . '</summary><div>' . ( 'open' === $tab ? '<a href="' . esc_url( AmarCheckout_Tools::action_url( 'lead', $r->id, '&do=done' ) ) . '">Mark as handled</a>' : '' ) . '<a class="ac-red" href="' . esc_url( AmarCheckout_Tools::action_url( 'lead', $r->id, '&do=delete' ) ) . '">Delete</a></div></details></td></tr>'; // phpcs:ignore
 		}
 		echo '</tbody></table></div><div class="ac-pages">' . wp_kses_post( (string) paginate_links( array( 'base' => add_query_arg( 'paged', '%#%' ), 'format' => '', 'current' => $page, 'total' => (int) ceil( $total / 50 ) ) ) ) . '</div>';
 	}
