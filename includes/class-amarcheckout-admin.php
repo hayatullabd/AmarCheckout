@@ -621,7 +621,7 @@ class AmarCheckout_Admin {
 		self::elementor_note();
 		self::card( 'Form Headings', 'Empty a box to go back to the original text.', function () {
 			self::fields_of( array( 'heading', 'subheading' ) );
-			self::texts_of( array( 'delivery', 'pay', 'cod', 'charge', 'total', 'free', 'soldout', 'coupon', 'coupon_btn', 'discount', 'ship_wait', 'filled', 'unfill' ) );
+			self::texts_of( array( 'delivery', 'pay', 'cod', 'charge', 'total', 'free', 'soldout', 'coupon', 'coupon_btn', 'discount', 'ship_wait' ) );
 		} );
 		self::card( 'Validation Error Messages', '{field} becomes the field label.', function () {
 			self::texts_of( array( 'required', 'phone', 'email', 'offer', 'shipping', 'ship_none', 'ship_new', 'payment', 'coupon_bad', 'stock', 'changed', 'repeat', 'busy', 'failed', 'network' ) );

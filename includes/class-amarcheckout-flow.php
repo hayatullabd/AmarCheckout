@@ -206,8 +206,6 @@ class AmarCheckout_Flow {
 			'total'       => array( 'সর্বমোট', 'Total' ),
 			'free'        => array( 'ফ্রি', 'Free delivery' ),
 			'free_line'   => array( 'ডেলিভারি চার্জ ফ্রি', 'Text when delivery is free' ),
-			'filled'      => array( 'আপনার আগের তথ্য বসানো হয়েছে।', 'Remembered details: note' ),
-			'unfill'      => array( 'আপনি নন? মুছে দিন', 'Remembered details: clear link' ),
 			'soldout'     => array( 'স্টক শেষ', 'Out of stock label' ),
 			'sending'     => array( 'অর্ডার পাঠানো হচ্ছে...', 'Button while sending' ),
 			'coupon'      => array( 'কুপন কোড', 'Coupon field' ),
