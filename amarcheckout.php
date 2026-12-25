@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AmarCheckout
  * Description: One-page order forms for WooCommerce landing pages, with package offers, delivery charges, order bump, upsell and incomplete-order capture.
- * Version: 1.16.0
+ * Version: 1.17.0
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -13,7 +13,7 @@
  */
 defined( 'ABSPATH' ) || exit;
 
-define( 'AMARCHECKOUT_VERSION', '1.16.0' );
+define( 'AMARCHECKOUT_VERSION', '1.17.0' );
 define( 'AMARCHECKOUT_FILE', __FILE__ );
 define( 'AMARCHECKOUT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AMARCHECKOUT_URL', plugin_dir_url( __FILE__ ) );
@@ -23,6 +23,7 @@ require AMARCHECKOUT_DIR . 'includes/class-amarcheckout-leads.php';
 require AMARCHECKOUT_DIR . 'includes/class-amarcheckout-checkout.php';
 require AMARCHECKOUT_DIR . 'includes/class-amarcheckout-thankyou.php';
 require AMARCHECKOUT_DIR . 'includes/class-amarcheckout-settings.php';
+require AMARCHECKOUT_DIR . 'includes/class-amarcheckout-track.php';
 require AMARCHECKOUT_DIR . 'includes/class-amarcheckout-updates.php';
 require AMARCHECKOUT_DIR . 'includes/class-amarcheckout-pages.php';
 require AMARCHECKOUT_DIR . 'includes/class-amarcheckout-tools.php';
@@ -53,6 +54,7 @@ add_action( 'plugins_loaded', function () {
 	add_action( 'amarco_clean', array( 'AmarCheckout_Leads', 'clean' ) );
 	add_action( 'admin_init', array( 'AmarCheckout_Leads', 'schedule' ) );
 	AmarCheckout_Pages::init();
+	AmarCheckout_Track::init();
 	if ( is_admin() ) {
 		AmarCheckout_Admin::init();
 		AmarCheckout_Tools::init();
