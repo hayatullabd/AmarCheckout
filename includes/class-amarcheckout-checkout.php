@@ -5,6 +5,7 @@ defined( 'ABSPATH' ) || exit;
 class AmarCheckout_Checkout {
 
 	public static function init() {
+		add_action( 'wp_ajax_amarco_confirm', array( __CLASS__, 'ajax_confirm' ) );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'assets' ), 5 );
 		add_shortcode( 'amarcheckout', function ( $a ) {
 			return AmarCheckout_Checkout::render( absint( is_array( $a ) && isset( $a['id'] ) ? $a['id'] : 0 ) );
@@ -50,7 +51,7 @@ class AmarCheckout_Checkout {
 		return $out;
 	}
 
-	private static function districts() {
+	public static function districts() {
 		$c = WC()->countries->get_base_country();
 		$s = WC()->countries->get_states( $c );
 		return is_array( $s ) ? $s : array();
@@ -242,7 +243,7 @@ class AmarCheckout_Checkout {
 	}
 
 	/** Active fields. Custom ones get their own input name so they cannot clash with gateway fields. */
-	private static function fields( $flow ) {
+	public static function fields( $flow ) {
 		$out = array();
 		foreach ( $flow['fields'] as $f ) {
 			if ( ! $f['on'] || ( 'district' === $f['type'] && ! self::districts() ) || ( 'select' === $f['type'] && ! AmarCheckout_Flow::options( $f ) ) ) {
@@ -342,14 +343,9 @@ class AmarCheckout_Checkout {
 	public static function ajax_lead() {
 		$flow = self::flow_or_die();
 		self::check_nonce();
-		$phone = self::phone( self::post( 'phone' ), $flow['bd_phone'] );
-		if ( $flow['capture'] && $phone && ! self::post( 'of_website' ) ) {
-			$offers = AmarCheckout_Flow::offers( $flow );
-			$items  = array();
-			foreach ( self::chosen( $flow, $offers ) as $i => $q ) {
-				$items[] = $offers[ $i ]['name'] . ' x ' . $q;
-			}
-			AmarCheckout_Leads::save( $flow['id'], array( 'phone' => $phone, 'name' => self::post( 'name' ), 'address' => self::post( 'address' ), 'items' => implode( ', ', $items ) ) );
+		list( $values, , $all ) = self::read_fields( $flow, false );
+		if ( $flow['capture'] && $values['phone'] && ! self::post( 'of_website' ) ) {
+			AmarCheckout_Leads::save( $flow['id'], array( 'phone' => $values['phone'], 'name' => $values['name'] ?? '', 'address' => $values['address'] ?? '' ) + self::lead_data( $flow, $all ) );
 		}
 		wp_send_json_success();
 	}
@@ -361,6 +357,257 @@ class AmarCheckout_Checkout {
 	private static function add_line( $order, $product, $qty, $amount ) {
 		$net = (float) wc_get_price_excluding_tax( $product, array( 'qty' => 1, 'price' => $amount ) );
 		return $order->add_product( $product, $qty, array( 'subtotal' => $net, 'total' => $net ) );
+	}
+
+	/**
+	 * Posted answers as array( built-in values, own fields for the order, everything by input name ).
+	 * With $strict a missing or wrong answer ends the request with a message for that field.
+	 */
+	private static function read_fields( $flow, $strict = true ) {
+		$states = self::districts();
+		$values = array( 'phone' => '' );
+		$custom = array();
+		$all    = array();
+		foreach ( self::fields( $flow ) as $f ) {
+			$raw = isset( $_POST[ $f['name'] ] ) && is_string( $_POST[ $f['name'] ] ) ? wp_unslash( $_POST[ $f['name'] ] ) : ''; // phpcs:ignore
+			$v   = mb_substr( trim( 'textarea' === $f['type'] ? sanitize_textarea_field( $raw ) : sanitize_text_field( $raw ) ), 0, 2000 );
+			if ( 'phone' === $f['key'] ) {
+				$v = self::phone( $v, $flow['bd_phone'] );
+				if ( ! $v && $strict ) {
+					self::fail( 'phone', 'phone' );
+				}
+			} elseif ( 'district' === $f['type'] && ! isset( $states[ $v ] ) ) {
+				$v = '';
+			} elseif ( 'select' === $f['type'] && ! in_array( $v, AmarCheckout_Flow::options( $f ), true ) ) {
+				$v = '';
+			} elseif ( 'email' === $f['type'] && '' !== $v && ! is_email( $v ) ) {
+				if ( $strict ) {
+					self::fail( 'email', $f['name'] );
+				}
+				$v = '';
+			}
+			if ( $strict && $f['req'] && '' === $v ) {
+				wp_send_json_error( array( 'message' => str_replace( '{field}', $f['label'], self::messages()['required'] ), 'field' => $f['name'] ) );
+			}
+			if ( 0 === strpos( $f['key'], 'c_' ) ) {
+				if ( '' !== $v ) {
+					$custom[] = array( $f['label'], 'checkbox' === $f['type'] ? '✓' : $v );
+				}
+			} else {
+				$values[ $f['key'] ] = $v;
+			}
+			$all[ $f['name'] ] = $v;
+		}
+		return array( $values, $custom, $all );
+	}
+
+	/** Everything about the money, always worked out here. Without $strict, problems are left out instead of ending the request. */
+	private static function price( $flow, $offers, $chosen, $district, $strict = true ) {
+		list( $lines, $subtotal, $free, $bump ) = self::basket( $flow, $offers, $chosen );
+		$need = array();
+		foreach ( $lines as $l ) { // Stock is summed per stock-holding product.
+			$sid          = $l[0]->get_stock_managed_by_id();
+			$need[ $sid ] = ( $need[ $sid ] ?? 0 ) + $l[1];
+			if ( $strict && ( ! $l[0]->is_in_stock() || ! $l[0]->has_enough_stock( $need[ $sid ] ) ) ) {
+				self::fail( 'stock' );
+			}
+		}
+		$free   = $free || ( $flow['own_ship'] && '' !== $flow['free_min'] && $subtotal >= (float) $flow['free_min'] );
+		$code   = self::coupon_code( $flow );
+		$coupon = '' !== $code && $lines ? self::discount( $code, $lines ) : null;
+		if ( $strict && '' !== $code && ! $coupon ) {
+			self::fail( 'coupon_bad' );
+		}
+		$off   = $coupon ? $coupon['amount'] : 0;
+		$free  = $free || ( $coupon && $coupon['free'] );
+		$areas = self::areas( $flow, $lines, $subtotal, $district, $coupon ? $code : '', $off );
+		$zone  = null;
+		if ( $strict && is_array( $areas ) && ! $areas && ! $flow['own_ship'] ) {
+			self::fail( 'ship_none', 'district' );
+		}
+		foreach ( $areas ? $areas : array() as $s ) {
+			$zone = self::post( 'shipping' ) === $s['id'] ? $s : $zone;
+		}
+		if ( $areas && ! $zone ) {
+			if ( $strict ) {
+				self::fail( 'shipping', 'shipping' );
+			}
+			$on   = array_values( array_filter( $areas, function ( $s ) { return $s['on']; } ) );
+			$zone = $on ? $on[0] : $areas[0];
+		}
+		$shipping = $zone && ! $free ? (float) $zone['cost'] : 0;
+		return array( 'lines' => $lines, 'subtotal' => $subtotal, 'free' => $free, 'bump' => $bump, 'code' => $code, 'coupon' => $coupon, 'off' => $off, 'areas' => $areas, 'zone' => $zone, 'shipping' => $shipping, 'total' => $subtotal - $off + $shipping );
+	}
+
+	/** The WooCommerce order with its products, address and delivery. Payment, totals and status follow. */
+	private static function new_order( $flow, $values, $custom, $p, $customer ) {
+		$order = wc_create_order( array( 'customer_id' => $customer, 'created_via' => 'amarcheckout' ) );
+		if ( is_wp_error( $order ) ) {
+			throw new Exception( $order->get_error_message() );
+		}
+		foreach ( $p['lines'] as $l ) {
+			$item_id = self::add_line( $order, $l[0], $l[1], $l[2] );
+			if ( '' !== $l[3] && $l[3] !== $l[0]->get_name() ) {
+				wc_add_order_item_meta( $item_id, 'Package', $l[3] );
+			}
+		}
+		$states   = self::districts();
+		$district = $values['district'] ?? '';
+		$addr     = array(
+			'first_name' => $values['name'] ?? '',
+			'phone'      => $values['phone'],
+			'address_1'  => $values['address'] ?? '',
+			'city'       => $district ? html_entity_decode( $states[ $district ] ) : '',
+			'state'      => $district,
+			'country'    => WC()->countries->get_base_country(),
+		);
+		$order->set_address( $addr + array( 'email' => $values['email'] ?? '' ), 'billing' );
+		$order->set_address( $addr, 'shipping' );
+		if ( $p['zone'] ) {
+			$ship = new WC_Order_Item_Shipping();
+			if ( $p['zone']['rate'] ) {
+				$ship->set_shipping_rate( $p['zone']['rate'] );
+				$ship->set_instance_id( $p['zone']['rate']->get_instance_id() );
+			} else {
+				$ship->set_method_id( 'amarco' );
+				$ship->set_total( $p['shipping'] );
+			}
+			if ( $p['free'] ) {
+				$ship->set_total( 0 );
+				$ship->set_taxes( array( 'total' => array() ) );
+			}
+			// Areas the customer could not see are not written on the order.
+			$ship->set_method_title( $p['free'] && ! $flow['free_areas'] ? self::messages()['free_line'] : $p['zone']['label'] );
+			$order->add_item( $ship );
+		}
+		$order->set_customer_note( $values['note'] ?? '' );
+		if ( $custom ) {
+			$order->update_meta_data( '_amarco_fields', $custom );
+		}
+		return $order;
+	}
+
+	private static function total_up( $order, $p ) {
+		$order->calculate_totals();
+		if ( $p['coupon'] ) {
+			$order->save();
+			$done = $order->apply_coupon( $p['code'] );
+			if ( is_wp_error( $done ) ) {
+				throw new Exception( $done->get_error_message() );
+			}
+		}
+	}
+
+	private static function count_order( $flow, $order, $p ) {
+		AmarCheckout_Flow::bump_stat( $flow['id'], 'orders' );
+		if ( $p['bump'] ) {
+			AmarCheckout_Flow::bump_stat( $flow['id'], 'bumps' );
+		}
+		AmarCheckout_Flow::bump_stat( $flow['id'], 'revenue', (float) $order->get_total() );
+	}
+
+	/** What an incomplete order remembers: text for the list and all answers for "Edit & confirm". */
+	private static function lead_data( $flow, $all, $utm = null ) {
+		$offers = AmarCheckout_Flow::offers( $flow );
+		$items  = array();
+		$picked = array();
+		foreach ( self::chosen( $flow, $offers ) as $i => $q ) {
+			$items[]  = $offers[ $i ]['name'] . ' x ' . $q;
+			$picked[] = array( 'i' => $i, 'q' => $q, 'p' => (int) $offers[ $i ]['product'] );
+		}
+		return array(
+			'items' => implode( ', ', $items ),
+			'data'  => array( 'v' => $all, 'o' => $picked, 's' => self::post( 'shipping' ), 'b' => self::post( 'bump' ) ? 1 : 0, 'c' => self::post( 'coupon' ), 'u' => null === $utm ? self::utm() : $utm ),
+		);
+	}
+
+	/** Admin, incomplete orders: recalculate, save, or turn it into a WooCommerce order. */
+	public static function ajax_confirm() {
+		check_ajax_referer( 'amarco_confirm' );
+		if ( ! current_user_can( AmarCheckout_Settings::CAP ) ) {
+			wp_send_json_error( array( 'message' => 'Not allowed.' ) );
+		}
+		$say  = function ( $m, $field = '' ) { wp_send_json_error( array( 'message' => $m, 'field' => $field ) ); };
+		$lead = AmarCheckout_Leads::find( absint( self::post( 'lead' ) ) );
+		if ( ! $lead ) {
+			$say( 'This entry was deleted.' );
+		}
+		if ( AmarCheckout_Flow::TYPE !== get_post_type( $lead->flow_id ) ) {
+			$say( 'The flow of this entry was deleted, so it cannot become an order here.' );
+		}
+		$flow       = AmarCheckout_Flow::get( $lead->flow_id );
+		self::$flow = $flow;
+		$do         = self::post( 'do' );
+		$offers     = AmarCheckout_Flow::offers( $flow );
+		$chosen     = self::chosen( $flow, $offers );
+		if ( ! $chosen && 'price' !== $do ) {
+			$say( 'Choose a product.' );
+		}
+		list( $values, $custom, $all ) = self::read_fields( $flow, 'order' === $do );
+		if ( 'price' === $do ) {
+			$p    = self::price( $flow, $offers, $chosen, $values['district'] ?? '', false );
+			$t    = self::messages();
+			$rows = array_map( function ( $l ) { return array( ( '' !== $l[3] ? $l[3] : wp_strip_all_tags( $l[0]->get_name() ) ) . ' x ' . $l[1], AmarCheckout_Flow::money( $l[2] ) ); }, $p['lines'] );
+			if ( $p['off'] ) {
+				$rows[] = array( 'Discount (' . strtoupper( $p['code'] ) . ')', '- ' . AmarCheckout_Flow::money( $p['off'] ) );
+			}
+			if ( $p['zone'] ) {
+				$rows[] = array( 'Delivery', $p['shipping'] ? AmarCheckout_Flow::money( $p['shipping'] ) : $t['free'] );
+			}
+			wp_send_json_success( array(
+				'rows'  => $rows,
+				'total' => AmarCheckout_Flow::money( $p['total'] ),
+				'shown' => $p['total'],
+				'areas' => array_map( function ( $s ) use ( $p, $t ) { return array( 'id' => $s['id'], 'label' => $s['label'], 'cost' => $p['free'] || ! $s['cost'] ? $t['free'] : AmarCheckout_Flow::money( $s['cost'] ), 'on' => $p['zone'] && $p['zone']['id'] === $s['id'] ); }, (array) $p['areas'] ),
+				'note'  => is_array( $p['areas'] ) && ! $p['areas'] ? 'WooCommerce has no delivery charge for this district.' : ( '' !== $p['code'] && ! $p['coupon'] ? 'This coupon cannot be used here.' : '' ),
+			) );
+		}
+		if ( ! $values['phone'] ) {
+			self::fail( 'phone', 'phone' );
+		}
+		if ( AmarCheckout_Leads::taken( $lead, $values['phone'] ) ) {
+			$say( 'Another entry of this flow already has this number.', 'phone' );
+		}
+		$keep = json_decode( $lead->data, true );
+		$new  = self::lead_data( $flow, $all, $keep['u'] ?? array() );
+		$row  = array( 'phone' => $values['phone'], 'name' => $values['name'] ?? '', 'address' => $values['address'] ?? '', 'items' => $new['items'], 'data' => $new['data'] );
+		if ( 'save' === $do ) {
+			AmarCheckout_Leads::edit( $lead->id, $row );
+			wp_send_json_success( array( 'message' => 'Saved' ) );
+		}
+
+		$p = self::price( $flow, $offers, $chosen, $values['district'] ?? '' );
+		if ( abs( (float) self::post( 'shown' ) - $p['total'] ) > 0.01 ) {
+			$say( 'The total has changed. Check it and press Confirm order again.' );
+		}
+		AmarCheckout_Leads::edit( $lead->id, $row );
+		if ( ! AmarCheckout_Leads::claim( $lead->id ) ) { // Two clicks, or two people, make one order.
+			$say( 'This entry is already an order.' );
+		}
+		$order = null;
+		try {
+			$order = self::new_order( $flow, $values, $custom, $p, 0 );
+			$all_g = WC()->payment_gateways()->payment_gateways();
+			$order->set_payment_method( isset( $all_g['cod'] ) ? $all_g['cod'] : 'cod' );
+			$order->set_payment_method_title( self::messages()['cod'] );
+			$order->update_meta_data( '_amarco_id', $flow['id'] );
+			$order->update_meta_data( '_amarco_tracked', 1 ); // The staff member's browser must not send a purchase to the pixel.
+			self::attribution( $order, $row['data']['u'] );
+			self::total_up( $order, $p );
+			$order->save();
+			$order->add_order_note( 'Confirmed by phone from an incomplete order.', 0, true );
+			// Stock, emails and status hooks (SMS, courier) run as for any cash on delivery order.
+			$order->update_status( apply_filters( 'woocommerce_cod_process_payment_order_status', $order->has_downloadable_item() ? 'on-hold' : 'processing', $order ), '', true );
+		} catch ( Throwable $e ) {
+			AmarCheckout_Leads::release( $lead );
+			wc_get_logger()->error( 'Confirming failed: ' . $e->getMessage(), array( 'source' => 'amarcheckout' ) );
+			if ( $order instanceof WC_Order && $order->get_id() ) {
+				$order->delete( true );
+			}
+			$say( 'The order could not be made: ' . wp_strip_all_tags( $e->getMessage() ) );
+		}
+		self::count_order( $flow, $order, $p );
+		wp_send_json_success( array( 'go' => admin_url( 'admin.php?page=amarcheckout-leads&ordered=' . $order->get_id() ) ) );
 	}
 
 	public static function ajax_order() {
@@ -385,40 +632,8 @@ class AmarCheckout_Checkout {
 		if ( ! $chosen ) {
 			self::fail( 'offer' );
 		}
-		$states = self::districts();
-		$values = array();
-		$custom = array();
-		foreach ( self::fields( $flow ) as $f ) {
-			$raw = isset( $_POST[ $f['name'] ] ) && is_string( $_POST[ $f['name'] ] ) ? wp_unslash( $_POST[ $f['name'] ] ) : ''; // phpcs:ignore
-			$v   = mb_substr( trim( 'textarea' === $f['type'] ? sanitize_textarea_field( $raw ) : sanitize_text_field( $raw ) ), 0, 2000 );
-			if ( 'phone' === $f['key'] ) {
-				$v = self::phone( $v, $flow['bd_phone'] );
-				if ( ! $v ) {
-					self::fail( 'phone', 'phone' );
-				}
-			} elseif ( 'district' === $f['type'] && ! isset( $states[ $v ] ) ) {
-				$v = '';
-			} elseif ( 'select' === $f['type'] && ! in_array( $v, AmarCheckout_Flow::options( $f ), true ) ) {
-				$v = '';
-			} elseif ( 'email' === $f['type'] && '' !== $v && ! is_email( $v ) ) {
-				self::fail( 'email', $f['name'] );
-			}
-			if ( $f['req'] && '' === $v ) {
-				wp_send_json_error( array( 'message' => str_replace( '{field}', $f['label'], self::messages()['required'] ), 'field' => $f['name'] ) );
-			}
-			if ( 0 === strpos( $f['key'], 'c_' ) ) {
-				if ( '' !== $v ) {
-					$custom[] = array( $f['label'], 'checkbox' === $f['type'] ? '✓' : $v );
-				}
-			} else {
-				$values[ $f['key'] ] = $v;
-			}
-		}
-		$name     = $values['name'] ?? '';
+		list( $values, $custom ) = self::read_fields( $flow );
 		$phone    = $values['phone'];
-		$address  = $values['address'] ?? '';
-		$district = $values['district'] ?? '';
-		$email    = $values['email'] ?? '';
 		$gateways = self::gateways( $flow );
 		$method   = self::post( 'payment_method' );
 		if ( ! isset( $gateways[ $method ] ) ) {
@@ -426,41 +641,10 @@ class AmarCheckout_Checkout {
 		}
 		$gateway = $gateways[ $method ];
 
-		// Prices always come from the server. Stock is summed per stock-holding product.
-		list( $lines, $subtotal, $free, $bump ) = self::basket( $flow, $offers, $chosen );
-		$need = array();
-		foreach ( $lines as $l ) {
-			$sid          = $l[0]->get_stock_managed_by_id();
-			$need[ $sid ] = ( $need[ $sid ] ?? 0 ) + $l[1];
-			if ( ! $l[0]->is_in_stock() || ! $l[0]->has_enough_stock( $need[ $sid ] ) ) {
-				self::fail( 'stock' );
-			}
-		}
-		$free     = $free || ( $flow['own_ship'] && '' !== $flow['free_min'] && $subtotal >= (float) $flow['free_min'] );
-		$code     = self::coupon_code( $flow );
-		$coupon   = '' !== $code ? self::discount( $code, $lines ) : null;
-		if ( '' !== $code && ! $coupon ) {
-			self::fail( 'coupon_bad' );
-		}
-		$off      = $coupon ? $coupon['amount'] : 0;
-		$free     = $free || ( $coupon && $coupon['free'] );
-		$areas    = self::areas( $flow, $lines, $subtotal, $district, $coupon ? $code : '', $off );
-		$zone     = null;
-		if ( is_array( $areas ) && ! $areas && ! $flow['own_ship'] ) {
-			self::fail( 'ship_none', 'district' );
-		}
-		if ( $areas ) {
-			foreach ( $areas as $s ) {
-				$zone = self::post( 'shipping' ) === $s['id'] ? $s : $zone;
-			}
-			if ( ! $zone ) {
-				self::fail( 'shipping', 'shipping' );
-			}
-		}
-		$shipping = $zone && ! $free ? (float) $zone['cost'] : 0;
+		$p = self::price( $flow, $offers, $chosen, $values['district'] ?? '' );
 
 		// A cached page may still show an old price: never charge something the customer did not see.
-		if ( abs( (float) self::post( 'shown' ) - ( $subtotal - $off + $shipping ) ) > 0.01 ) {
+		if ( abs( (float) self::post( 'shown' ) - $p['total'] ) > 0.01 ) {
 			self::fail( 'changed' );
 		}
 
@@ -492,62 +676,15 @@ class AmarCheckout_Checkout {
 
 		$order = null;
 		try {
-			$order = wc_create_order( array( 'customer_id' => get_current_user_id(), 'created_via' => 'amarcheckout' ) );
-			if ( is_wp_error( $order ) ) {
-				throw new Exception( $order->get_error_message() );
-			}
-			foreach ( $lines as $l ) {
-				$item_id = self::add_line( $order, $l[0], $l[1], $l[2] );
-				if ( '' !== $l[3] && $l[3] !== $l[0]->get_name() ) {
-					wc_add_order_item_meta( $item_id, 'Package', $l[3] );
-				}
-			}
-			$addr = array(
-				'first_name' => $name,
-				'phone'      => $phone,
-				'address_1'  => $address,
-				'city'       => $district ? html_entity_decode( $states[ $district ] ) : '',
-				'state'      => $district,
-				'country'    => WC()->countries->get_base_country(),
-			);
-			$order->set_address( $addr + array( 'email' => $email ), 'billing' );
-			$order->set_address( $addr, 'shipping' );
-			if ( $zone ) {
-				$ship = new WC_Order_Item_Shipping();
-				if ( $zone['rate'] ) {
-					$ship->set_shipping_rate( $zone['rate'] );
-					$ship->set_instance_id( $zone['rate']->get_instance_id() );
-				} else {
-					$ship->set_method_id( 'amarco' );
-					$ship->set_total( $shipping );
-				}
-				if ( $free ) {
-					$ship->set_total( 0 );
-					$ship->set_taxes( array( 'total' => array() ) );
-				}
-				// Areas the customer could not see are not written on the order.
-				$ship->set_method_title( $free && ! $flow['free_areas'] ? self::messages()['free_line'] : $zone['label'] );
-				$order->add_item( $ship );
-			}
-			$order->set_customer_note( $values['note'] ?? '' );
-			if ( $custom ) {
-				$order->update_meta_data( '_amarco_fields', $custom );
-			}
+			$order = self::new_order( $flow, $values, $custom, $p, get_current_user_id() );
 			$order->set_payment_method( $gateway );
 			$order->set_payment_method_title( self::gateway_title( $gateway, self::messages() ) );
 			$order->set_customer_ip_address( WC_Geolocation::get_ip_address() );
 			$order->set_customer_user_agent( wc_get_user_agent() );
 			$order->update_meta_data( '_amarco_id', $flow['id'] );
 			self::attribution( $order );
-			$order->calculate_totals();
-			if ( $coupon ) {
-				$order->save();
-				$done = $order->apply_coupon( $code );
-				if ( is_wp_error( $done ) ) {
-					throw new Exception( $done->get_error_message() );
-				}
-			}
-			$posted = array( 'billing_first_name' => $name, 'billing_phone' => $phone, 'billing_email' => $email, 'billing_address_1' => $address, 'order_comments' => $values['note'] ?? '', 'payment_method' => $method );
+			self::total_up( $order, $p );
+			$posted = array( 'billing_first_name' => $values['name'] ?? '', 'billing_phone' => $phone, 'billing_email' => $values['email'] ?? '', 'billing_address_1' => $values['address'] ?? '', 'order_comments' => $values['note'] ?? '', 'payment_method' => $method );
 			do_action( 'woocommerce_checkout_create_order', $order, $posted );
 			$order->save();
 			// Same hooks as the normal checkout, so SMS, courier and tracking plugins keep working.
@@ -594,11 +731,7 @@ class AmarCheckout_Checkout {
 		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
 
 		AmarCheckout_Leads::convert( $flow['id'], $phone );
-		AmarCheckout_Flow::bump_stat( $flow['id'], 'orders' );
-		if ( $bump ) {
-			AmarCheckout_Flow::bump_stat( $flow['id'], 'bumps' );
-		}
-		AmarCheckout_Flow::bump_stat( $flow['id'], 'revenue', (float) $order->get_total() );
+		self::count_order( $flow, $order, $p );
 		wp_send_json_success( $out );
 	}
 
@@ -752,8 +885,7 @@ class AmarCheckout_Checkout {
 		);
 	}
 
-	/** Shows the ad campaign in WooCommerce's own "Origin" column. */
-	private static function attribution( $order ) {
+	private static function utm() {
 		$utm = array();
 		foreach ( array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term' ) as $k ) {
 			$v = mb_substr( self::post( $k ), 0, 190 );
@@ -761,6 +893,12 @@ class AmarCheckout_Checkout {
 				$utm[ $k ] = $v;
 			}
 		}
+		return $utm;
+	}
+
+	/** Shows the ad campaign in WooCommerce's own "Origin" column. */
+	private static function attribution( $order, $utm = null ) {
+		$utm = null === $utm ? self::utm() : (array) $utm;
 		if ( isset( $utm['utm_source'] ) ) {
 			$order->update_meta_data( '_wc_order_attribution_source_type', 'utm' );
 			foreach ( $utm as $k => $v ) {
