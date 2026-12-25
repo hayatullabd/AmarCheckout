@@ -70,18 +70,78 @@
 @media (max-width:767px){.amarco .of-sticky{display:block;position:fixed;left:0;right:0;bottom:0;z-index:9990;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--of-line)}}
 body.amarco-ty-page{margin:0;background:#f3f4f2}
 .of-ty-wrap{max-width:560px;margin:0 auto;padding:24px 16px 40px}
-.amarco.amarco-ty{max-width:560px}
-.amarco .of-tick{display:block;width:64px;height:64px;margin:4px auto 14px;fill:var(--of-accent)}
-.amarco .of-tick path{fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
-.amarco h1.of-ty-title{font-size:24px;line-height:1.4;font-weight:700;text-align:center;margin:0 0 8px;padding:0;color:inherit}
-.amarco .of-ty-text{text-align:center;margin:0 0 20px}
-.amarco .of-num{font-weight:700;border-bottom:1px solid var(--of-line);margin-bottom:4px;padding-bottom:10px}
-.amarco .of-ty-info{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0 0 20px;padding:14px;border-radius:var(--of-r);background:var(--of-tint)}
+.amarco.amarco-ty{max-width:600px}
+.amarco-ty .of-form{padding:28px 24px;box-shadow:0 1px 2px rgba(20,30,24,.05),0 12px 32px rgba(20,30,24,.07)}
+.amarco-ty .of-i{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.amarco .of-ty-top{text-align:center}
+.amarco .of-tick{display:block;width:76px;height:76px;margin:0 auto 14px;overflow:visible}
+.amarco .of-tick .of-disc{fill:var(--of-accent)}
+.amarco .of-tick .of-halo{fill:var(--of-accent);opacity:.14;transform:scale(1.22);transform-origin:32px 32px}
+.amarco .of-tick path{fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:0}
+.amarco h1.of-ty-title{font-size:25px;line-height:1.4;font-weight:700;text-align:center;margin:0 0 6px;padding:0;color:inherit;text-wrap:balance}
+.amarco .of-ty-text{text-align:center;margin:0 auto 16px;max-width:42ch;color:var(--of-soft);text-wrap:pretty}
+.amarco .of-ty-num{display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 8px;padding:4px 4px 4px 16px;border:1px solid var(--of-line);border-radius:99px;font-size:.95em}
+.amarco .of-ty-num b{font-weight:700}
+.amarco .of-copy{display:inline-flex;align-items:center;gap:5px;min-height:36px;margin:0;padding:4px 12px;border:0;border-radius:99px;background:var(--of-tint);color:var(--of-ink);font:inherit;font-size:.9em;font-weight:600;line-height:1.3;cursor:pointer;box-shadow:none;transition:background .2s,color .2s}
+.amarco .of-copy .of-i{width:16px;height:16px;color:var(--of-accent)}
+.amarco .of-copy:hover{background:color-mix(in srgb,var(--of-accent) 18%,var(--of-bg));color:var(--of-ink)}
+.amarco .of-copy.is-ok{background:var(--of-accent);color:#fff}.amarco .of-copy.is-ok .of-i{color:#fff}
+.amarco ol.of-ty-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;margin:24px 0 0;padding:0}
+.amarco .of-ty-steps li{position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;margin:0;padding:0 4px;text-align:center;font-size:.88em;line-height:1.35;color:var(--of-soft)}
+.amarco .of-ty-steps li::marker{content:""}
+.amarco .of-ty-steps i{position:relative;z-index:1;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:2px solid var(--of-line);background:var(--of-bg);color:var(--of-soft)}
+.amarco .of-ty-steps li+li::before,.amarco .of-ty-steps li+li::after{content:"";position:absolute;top:19px;right:calc(50% + 26px);width:calc(100% - 52px);height:2px;border-radius:2px;background:var(--of-line)}
+.amarco .of-ty-steps li+li::after{background:var(--of-accent);transform:scaleX(0);transform-origin:left}
+.amarco .of-ty-steps .is-done::after{transform:none!important}
+.amarco .of-ty-steps li.is-next::after{transform:scaleX(.5)}
+.amarco .of-ty-steps .is-done,.amarco .of-ty-steps .is-next{color:var(--of-ink);font-weight:600}
+.amarco .of-ty-steps .is-done i{border-color:var(--of-accent);background:var(--of-accent);color:#fff}
+.amarco .of-ty-steps .is-next i{border-color:var(--of-accent);color:var(--of-accent)}
+.amarco .of-ty-card{margin:16px 0 0;border:1px solid var(--of-line);border-radius:var(--of-r);overflow:hidden}
+.amarco .of-ty-steps+.of-ty-card{margin-top:24px}
+.amarco .of-ty-card>summary{display:flex;align-items:center;gap:10px;min-height:50px;padding:10px 14px;list-style:none;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.amarco .of-ty-card>summary::-webkit-details-marker{display:none}
+.amarco .of-ty-card>summary>span{flex:1;min-width:0}
+.amarco .of-ty-card>summary>.of-i:first-child{color:var(--of-accent)}
+.amarco .of-ty-card>summary:focus-visible{outline:3px solid color-mix(in srgb,var(--of-accent) 45%,#fff);outline-offset:-3px}
+.amarco .of-i-down{width:18px;height:18px;color:var(--of-soft);transition:transform .25s}
+.amarco .of-ty-card[open] .of-i-down{transform:rotate(180deg)}
+.amarco .of-ty-card[open]>summary>b{display:none}
+.amarco .of-ty-card .of-summary{margin:0;padding:4px 14px 10px;border-top:1px solid var(--of-line);border-radius:0;background:none}
+.amarco .of-ty-item{align-items:center;gap:12px;padding:10px 0}
+.amarco .of-ty-item .of-img{width:46px;height:46px}
+.amarco .of-line.of-ty-item span:first-of-type{flex:1;min-width:0;font-weight:600}
+.amarco .of-ty-item small{font-size:.9em;font-weight:400;color:var(--of-soft);white-space:nowrap}
+.amarco .of-ty-info{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 18px;margin:0;padding:12px 14px 14px;border-top:1px solid var(--of-line)}
 .amarco .of-ty-info dt{color:var(--of-soft);font-weight:400;margin:0}
 .amarco .of-ty-info dd{margin:0;font-weight:600;overflow-wrap:anywhere}
-.amarco .of-ty-help p{text-align:center;margin:0 0 8px}
-.amarco .of-ty-help div{display:flex;gap:10px;margin-bottom:16px}
-.amarco .of-ty-help a{flex:1;display:block;padding:12px;border:2px solid var(--of-accent);border-radius:var(--of-r);text-align:center;font-weight:700;color:var(--of-ink);text-decoration:none}
+.amarco .of-ty-help{margin-top:20px}
+.amarco .of-ty-help p{text-align:center;margin:0 0 8px;color:var(--of-soft)}
+.amarco .of-ty-help div{display:flex;gap:10px}
+.amarco .of-ty-help a{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:8px 10px;border:1.5px solid var(--of-accent);border-radius:var(--of-r);text-align:center;font-weight:700;line-height:1.3;color:var(--of-ink);text-decoration:none;transition:background .2s,transform .15s}
+.amarco .of-ty-help a .of-i{color:var(--of-accent)}
+.amarco .of-ty-help a:hover{background:var(--of-tint);color:var(--of-ink)}
+.amarco-ty a.of-btn{margin-top:14px;transition:background .2s,transform .15s}
+.amarco-ty :is(.of-ty-help a,.of-btn,.of-copy):active{transform:scale(.97)}
+.of-confetti{position:fixed;inset:0;width:100%;height:100%;z-index:99999;pointer-events:none}
+@container (max-width:479px){.amarco-ty .of-form{padding:22px 14px 16px}.amarco h1.of-ty-title{font-size:22px}.amarco .of-tick{width:68px;height:68px}.amarco .of-ty-info{gap:6px 14px}}
+@media (prefers-reduced-motion:no-preference){
+.of-anim .of-tick .of-disc{transform-origin:32px 32px;animation:of-pop .5s cubic-bezier(.2,1.5,.4,1) both}
+.of-anim .of-tick path{animation:of-draw .4s .38s ease-out both}
+.of-anim .of-tick .of-halo{animation:of-halo .9s .3s ease-out both}
+.of-anim :is(.of-ty-title,.of-ty-text,.of-ty-num,.of-ty-steps,.of-ty-card,.of-ty-help,.of-form>.of-btn){animation:of-rise .5s ease-out both}
+.of-anim .of-ty-title{animation-delay:.35s}.of-anim .of-ty-text{animation-delay:.43s}.of-anim .of-ty-num{animation-delay:.51s}.of-anim .of-ty-steps{animation-delay:.6s}.of-anim .of-ty-sum{animation-delay:.72s}.of-anim .of-ty-who{animation-delay:.8s}.of-anim .of-ty-help,.of-anim .of-form>.of-btn{animation-delay:.88s}
+.of-anim .of-ty-steps li.is-next::after{animation:of-line .7s 1.1s ease-out both}
+.of-anim .of-ty-steps .is-next i::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--of-accent);animation:of-ping 2s 1.8s ease-out 4 both}
+.of-anim .of-ty-card[open]>:not(summary){animation:of-open .25s ease-out}
+}
+@keyframes of-pop{from{transform:scale(0)}}
+@keyframes of-draw{from{stroke-dashoffset:1}}
+@keyframes of-halo{from{transform:scale(.8);opacity:.5}}
+@keyframes of-rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes of-line{from{transform:scaleX(0)}}
+@keyframes of-ping{from{transform:none;opacity:.7}to{transform:scale(1.6);opacity:0}}
+@keyframes of-open{from{opacity:0;transform:translateY(-6px)}}
 .amarco a.of-btn{text-align:center;text-decoration:none}
 .amarco .of-sub{text-align:center;margin:-8px 0 18px}
 .amarco .of-note{text-align:center;font-size:.9em;color:var(--of-soft);margin:10px 0 0}

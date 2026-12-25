@@ -27,6 +27,7 @@ class AmarCheckout_Checkout {
 
 	public static function assets() {
 		wp_register_style( 'amarco', AMARCHECKOUT_URL . 'assets/front.css', array(), AMARCHECKOUT_VERSION );
+		wp_register_script( 'amarco-ty', AMARCHECKOUT_URL . 'assets/thankyou.js', array(), AMARCHECKOUT_VERSION, true );
 		wp_register_script( 'amarco', AMARCHECKOUT_URL . 'assets/front.js', array(), AMARCHECKOUT_VERSION, true );
 	}
 

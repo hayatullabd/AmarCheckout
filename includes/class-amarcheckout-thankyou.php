@@ -220,6 +220,20 @@ class AmarCheckout_Thankyou {
 		return self::content( $order, AmarCheckout_Flow::get( (int) $order->get_meta( '_amarco_id' ) ) ) . ( self::$current ? '' : self::hooks( $order ) );
 	}
 
+	private static function icon( $k ) {
+		$d = array(
+			'check' => '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
+			'call'  => '<path d="M6.500 3.500h3l1.500 4-2 1.500a11 11 0 0 0 6 6l1.500-2 4 1.500v3a2 2 0 0 1-2 2A15.500 15.500 0 0 1 4.500 5.500a2 2 0 0 1 2-2z"/>',
+			'truck' => '<path d="M2.500 6.500h11v10h-11zM13.500 10h4l3.500 3.500v3h-7.500"/><circle cx="7" cy="17.500" r="2"/><circle cx="17" cy="17.500" r="2"/>',
+			'chat'  => '<path d="M4 20l1.300-4A8 8 0 1 1 8.300 19z"/><path d="M8.500 11h7M8.500 14h4"/>',
+			'copy'  => '<rect x="8.500" y="8.500" width="11" height="11" rx="2"/><path d="M15.500 8.500v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
+			'bag'   => '<path d="M5 8h14l1 12H4zM8.500 10.500V7a3.500 3.500 0 0 1 7 0v3.500"/>',
+			'pin'   => '<path d="M12 21s7-6.200 7-11.500a7 7 0 0 0-14 0C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>',
+			'down'  => '<path d="M6 9.500l6 6 6-6"/>',
+		);
+		return '<svg class="of-i of-i-' . $k . '" viewBox="0 0 24 24" aria-hidden="true">' . $d[ $k ] . '</svg>';
+	}
+
 	private static function row( $label, $value, $class = '' ) {
 		return '<div class="of-line ' . $class . '"><span>' . esc_html( $label ) . '</span><span>' . esc_html( $value ) . '</span></div>';
 	}
@@ -232,18 +246,39 @@ class AmarCheckout_Thankyou {
 			|| ( $order->get_customer_id() && get_current_user_id() === $order->get_customer_id() );
 		$text  = str_replace( '{name}', $fresh ? $order->get_billing_first_name() : '', $flow['ty_text'] );
 
+		$num  = '#' . ( $order->get_id() ? $order->get_order_number() : '1234' );
+		$done = $order->has_status( 'completed' ) ? 3 : 1;
+		if ( $flow['ty_anim'] || $order->get_id() ) {
+			AmarCheckout_Checkout::assets();
+			wp_enqueue_script( 'amarco-ty' );
+		}
+
 		ob_start();
 		?>
-		<div class="amarco amarco-ty" style="<?php echo esc_attr( AmarCheckout_Flow::style( $flow ) ); ?>"><div class="of-form">
-			<svg class="of-tick" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="32"/><path d="M19 33l9 9 18-19"/></svg>
-			<h1 class="of-ty-title"><?php echo esc_html( $flow['ty_title'] ); ?></h1>
-			<?php if ( '' !== trim( $text ) ) : ?><p class="of-ty-text"><?php echo nl2br( esc_html( $text ) ); ?></p><?php endif; ?>
+		<div class="amarco amarco-ty<?php echo $flow['ty_anim'] ? ' of-anim' : ''; ?>" style="<?php echo esc_attr( AmarCheckout_Flow::style( $flow ) ); ?>"<?php echo $order->get_id() ? ' data-order="' . (int) $order->get_id() . '"' : ''; ?>><div class="of-form">
+			<div class="of-ty-top">
+				<svg class="of-tick" viewBox="0 0 64 64" aria-hidden="true"><circle class="of-halo" cx="32" cy="32" r="30"/><circle class="of-disc" cx="32" cy="32" r="30"/><path pathLength="1" d="M19 33l9 9 18-19"/></svg>
+				<h1 class="of-ty-title"><?php echo esc_html( $flow['ty_title'] ); ?></h1>
+				<?php if ( '' !== trim( $text ) ) : ?><p class="of-ty-text"><?php echo nl2br( esc_html( $text ) ); ?></p><?php endif; ?>
+				<div class="of-ty-num"><span><?php echo esc_html( $t['ty_number'] ); ?></span> <b><?php echo esc_html( $num ); ?></b><button type="button" class="of-copy" data-copy="<?php echo esc_attr( ltrim( $num, '#' ) ); ?>" data-done="<?php echo esc_attr( $t['ty_copied'] ); ?>"><?php echo self::icon( 'copy' ); // phpcs:ignore ?><span aria-live="polite"><?php echo esc_html( $t['ty_copy'] ); ?></span></button></div>
+			</div>
+			<?php if ( $flow['ty_steps'] ) : ?>
+			<ol class="of-ty-steps" data-done="<?php echo (int) $done; ?>">
+				<?php foreach ( array( 'check', 'call', 'truck' ) as $i => $ic ) : ?>
+				<li class="<?php echo $i < $done ? 'is-done' : ( $i === $done ? 'is-next' : '' ); ?>"><i><?php echo self::icon( $i < $done ? 'check' : $ic ); // phpcs:ignore ?></i><span><?php echo esc_html( $t[ 'ty_s' . ( $i + 1 ) ] ); ?></span></li>
+				<?php endforeach; ?>
+			</ol>
+			<?php endif; ?>
 			<?php if ( $flow['ty_sum'] ) : ?>
+			<details class="of-ty-card of-ty-sum" open><summary><?php echo self::icon( 'bag' ) . '<span>' . esc_html( $t['ty_order'] ) . '</span><b>' . esc_html( AmarCheckout_Flow::money( $order->get_total() ) ) . '</b>' . self::icon( 'down' ); // phpcs:ignore ?></summary>
 			<div class="of-summary">
 				<?php
-				echo self::row( $t['ty_number'], '#' . ( $order->get_id() ? $order->get_order_number() : '1234' ), 'of-num' ); // phpcs:ignore
 				foreach ( $order->get_items() as $item ) {
-					echo self::row( $item->get_name() . ' × ' . $item->get_quantity(), AmarCheckout_Flow::money( $order->get_line_subtotal( $item, true ) ) ); // phpcs:ignore
+					$p    = $item->get_product();
+					$name = $item->get_meta( 'Package' ) ? $item->get_meta( 'Package' ) : $item->get_name();
+					$sub  = AmarCheckout_Flow::money( $order->get_line_subtotal( $item, true ) );
+					$pic  = $flow['images'] && $p ? $p->get_image( 'woocommerce_gallery_thumbnail', array( 'class' => 'of-img', 'alt' => '' ) ) : '';
+					echo '<div class="of-line of-ty-item">' . $pic . '<span>' . esc_html( $name ) . ' <small>× ' . esc_html( $item->get_quantity() ) . '</small></span><span>' . esc_html( $sub ) . '</span></div>'; // phpcs:ignore
 				}
 				if ( (float) $order->get_discount_total() > 0 ) {
 					echo self::row( $t['discount'], '- ' . AmarCheckout_Flow::money( $order->get_total_discount( false ) ) ); // phpcs:ignore
@@ -254,11 +289,11 @@ class AmarCheckout_Thankyou {
 				}
 				echo self::row( $t['total'], AmarCheckout_Flow::money( $order->get_total() ), 'of-total' ); // phpcs:ignore
 				?>
-			</div>
+			</div></details>
 			<?php endif; ?>
 			<?php if ( $flow['ty_info'] ) : ?>
+			<details class="of-ty-card of-ty-who" open><summary><?php echo self::icon( 'pin' ) . '<span>' . esc_html( $t['ty_who'] ) . '</span>' . self::icon( 'down' ); // phpcs:ignore ?></summary>
 			<dl class="of-ty-info">
-				<dt><?php echo esc_html( $t['pay'] ); ?></dt><dd><?php echo esc_html( $order->get_payment_method_title() ); ?></dd>
 				<?php if ( $fresh ) : ?>
 				<?php
 				$who = array(
@@ -278,12 +313,13 @@ class AmarCheckout_Thankyou {
 				}
 				?>
 				<?php endif; ?>
-			</dl>
+				<dt><?php echo esc_html( $t['pay'] ); ?></dt><dd><?php echo esc_html( $order->get_payment_method_title() ); ?></dd>
+			</dl></details>
 			<?php endif; ?>
 			<?php if ( $flow['ty_phone'] || $flow['ty_whatsapp'] ) : ?>
 			<div class="of-ty-help"><p><?php echo esc_html( $t['ty_help'] ); ?></p><div>
-				<?php if ( $flow['ty_phone'] ) : ?><a href="tel:<?php echo esc_attr( preg_replace( '/[^\d+]/', '', $flow['ty_phone'] ) ); ?>"><?php echo esc_html( $t['ty_call'] ); ?></a><?php endif; ?>
-				<?php if ( $flow['ty_whatsapp'] ) : ?><a target="_blank" rel="noopener" href="https://wa.me/<?php echo esc_attr( preg_replace( '/^(?=01\d{9}$)/', '88', preg_replace( '/\D/', '', $flow['ty_whatsapp'] ) ) ); ?>?text=<?php echo rawurlencode( $t['ty_number'] . ' #' . $order->get_order_number() ); ?>"><?php echo esc_html( $t['ty_wa'] ); ?></a><?php endif; ?>
+				<?php if ( $flow['ty_phone'] ) : ?><a href="tel:<?php echo esc_attr( preg_replace( '/[^\d+]/', '', $flow['ty_phone'] ) ); ?>"><?php echo self::icon( 'call' ) . esc_html( $t['ty_call'] ); // phpcs:ignore ?></a><?php endif; ?>
+				<?php if ( $flow['ty_whatsapp'] ) : ?><a target="_blank" rel="noopener" href="https://wa.me/<?php echo esc_attr( preg_replace( '/^(?=01\d{9}$)/', '88', preg_replace( '/\D/', '', $flow['ty_whatsapp'] ) ) ); ?>?text=<?php echo rawurlencode( $t['ty_number'] . ' #' . $order->get_order_number() ); ?>"><?php echo self::icon( 'chat' ) . esc_html( $t['ty_wa'] ); // phpcs:ignore ?></a><?php endif; ?>
 			</div></div>
 			<?php endif; ?>
 			<?php if ( $flow['ty_btn'] && $flow['ty_url'] ) : ?><a class="of-btn" href="<?php echo esc_url( $flow['ty_url'] ); ?>"><?php echo esc_html( $flow['ty_btn'] ); ?></a><?php endif; ?>

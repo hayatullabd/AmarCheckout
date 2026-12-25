@@ -134,8 +134,10 @@ class AmarCheckout_Elementor_Thankyou extends AmarCheckout_Elementor_Base {
 		$this->hide_control( 'h_tick', 'Tick icon', '.of-tick' );
 		$this->hide_control( 'h_title', 'Title', '.of-ty-title' );
 		$this->hide_control( 'h_text', 'Message', '.of-ty-text' );
-		$this->hide_control( 'h_sum', 'Order summary', '.of-summary' );
-		$this->hide_control( 'h_info', 'Customer details', '.of-ty-info' );
+		$this->hide_control( 'h_num', 'Order number', '.of-ty-num' );
+		$this->hide_control( 'h_steps', 'What happens next', '.of-ty-steps' );
+		$this->hide_control( 'h_sum', 'Order summary', '.of-ty-sum' );
+		$this->hide_control( 'h_info', 'Customer details', '.of-ty-who' );
 		$this->hide_control( 'h_help', 'Call and WhatsApp buttons', '.of-ty-help' );
 		$this->end_controls_section();
 		$this->style_controls();

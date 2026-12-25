@@ -733,7 +733,7 @@ class AmarCheckout_Admin {
 
 	private static function panel_thanks() {
 		self::card( 'Options', '', function () {
-			self::fields_of( array( 'ty_on', 'ty_sum', 'ty_info' ) );
+			self::fields_of( array( 'ty_on', 'ty_anim', 'ty_steps', 'ty_sum', 'ty_info' ) );
 		} );
 		self::card( 'Contact Buttons', '', function () {
 			self::fields_of( array( 'ty_phone', 'ty_whatsapp', 'ty_btn', 'ty_url' ), true );
@@ -743,7 +743,7 @@ class AmarCheckout_Admin {
 	private static function panel_tyadv() {
 		self::card( 'Advanced', '', function () {
 			self::fields_of( array( 'ty_title', 'ty_text' ) );
-			self::texts_of( array( 'ty_number', 'ty_help', 'ty_call', 'ty_wa' ) );
+			self::texts_of( array( 'ty_number', 'ty_copy', 'ty_copied', 'ty_s1', 'ty_s2', 'ty_s3', 'ty_order', 'ty_who', 'ty_help', 'ty_call', 'ty_wa' ) );
 			self::fields_of( array( 'ty_redirect', 'thanks_url' ) );
 		} );
 	}
