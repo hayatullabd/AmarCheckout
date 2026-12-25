@@ -4,6 +4,15 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.19.1] - 2026-12-26
+
+### Changed
+- On phones, incomplete orders and flows are shown as cards, so calling, WhatsApp and editing no longer need sideways scrolling.
+- The admin menu fits on small phones.
+
+### Fixed
+- An automatic coupon was sometimes missed when the customer ordered within the first moment after opening the page.
+
 ## [1.19.0] - 2026-12-26
 
 ### Added
@@ -59,7 +68,8 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 ### Added
 - First public release, with automatic updates from GitHub Releases.
 
-[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.19.0...HEAD
+[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.19.1...HEAD
+[1.19.1]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.1
 [1.19.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.0
 [1.18.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.18.0
 [1.17.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.17.0

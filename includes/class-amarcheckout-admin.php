@@ -207,7 +207,7 @@ class AmarCheckout_Admin {
 		echo '<header class="ac-top"><a class="ac-logo" href="' . esc_url( admin_url( 'admin.php?page=amarcheckout' ) ) . '">' . self::icon( 'cart' ) . '<span>AmarCheckout</span></a><nav aria-label="AmarCheckout">'; // phpcs:ignore
 		$menu = array( 'amarcheckout' => 'Dashboard', 'amarcheckout-flows' => 'Flows', 'amarcheckout-analytics' => 'Analytics', 'amarcheckout-leads' => 'Incomplete orders' ) + ( current_user_can( 'manage_options' ) ? array( 'amarcheckout-settings' => 'Settings' ) : array() );
 		foreach ( $menu as $p => $l ) {
-			echo '<a href="' . esc_url( admin_url( 'admin.php?page=' . $p ) ) . '"' . ( $p === $on ? ' aria-current="page"' : '' ) . '>' . esc_html( $l ) . ( 'amarcheckout-leads' === $p && $n ? '<em>' . (int) $n . '</em>' : '' ) . '</a>';
+			echo '<a href="' . esc_url( admin_url( 'admin.php?page=' . $p ) ) . '"' . ( $p === $on ? ' aria-current="page"' : '' ) . '>' . str_replace( ' orders', '<i> orders</i>', esc_html( $l ) ) . ( 'amarcheckout-leads' === $p && $n ? '<em>' . (int) $n . '</em>' : '' ) . '</a>';
 		}
 		echo '</nav><span class="ac-ver">v' . esc_html( AMARCHECKOUT_VERSION ) . '</span></header>';
 		AmarCheckout_Guard::notice();
@@ -948,7 +948,7 @@ class AmarCheckout_Admin {
 			echo '<div class="ac-empty">' . self::icon( 'phone' ) . '<h3>Nothing here</h3><p>Visitors who type a valid phone number but do not order appear here.</p></div>'; // phpcs:ignore
 			return;
 		}
-		echo '<div class="ac-scroll"><table class="ac-table"><thead><tr><th>Customer</th><th>Address</th><th>Package</th><th>Last seen</th><th></th></tr></thead><tbody>';
+		echo '<div class="ac-scroll ac-cards"><table class="ac-table ac-leads"><thead><tr><th>Customer</th><th>Address</th><th>Package</th><th>Last seen</th><th></th></tr></thead><tbody>';
 		$flows = array();
 		foreach ( $rows as $r ) {
 			$flows[ $r->flow_id ] = $flows[ $r->flow_id ] ?? AmarCheckout_Flow::get( $r->flow_id );

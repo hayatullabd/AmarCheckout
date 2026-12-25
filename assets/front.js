@@ -159,7 +159,7 @@
 		root.dataset.ready = '1';
 		var d = JSON.parse(root.dataset.amarco), form = root.querySelector('form'),
 			btn = form.querySelector('.of-btn'), err = form.querySelector('.of-error'), sum = form.querySelector('.of-summary'),
-			sticky = root.querySelector('.of-sticky'), nonce = '', id = rid(), total = 0, busy = false, timer, coupon = null, wait = Promise.resolve(), asked = 0, started = false, ordered = false, touched = false, saved = '';
+			sticky = root.querySelector('.of-sticky'), nonce = '', id = rid(), total = 0, gross = 0, busy = false, timer, coupon = null, wait = Promise.resolve(), asked = 0, started = false, ordered = false, touched = false, saved = '';
 
 		function money(n) {
 			var dec = Math.abs(n - Math.round(n)) < 0.001 ? 0 : d.money.dec, p = n.toFixed(dec).split('.');
@@ -210,6 +210,7 @@
 			if (areas && areas.querySelector('.of-row,.of-wait')) { lines.push([d.msg.charge, free || (z && !ship) ? d.msg.free : z ? money(ship) : '—']); }
 			if (off) { lines.push([d.msg.discount + ' (' + coupon.code.toUpperCase() + ')', '- ' + money(off)]); }
 			total = Math.round((sub - off + ship) * 100) / 100;
+			gross = sub + ship; // A discount that arrives late is no reason to ask again. A new delivery charge is.
 			sum.textContent = '';
 			lines.concat([[d.msg.total, money(total)]]).forEach(function (l, i, all) {
 				var row = el('div', 'of-line' + (i === all.length - 1 ? ' of-total' : ''));
@@ -258,6 +259,8 @@
 				draw();
 			}).catch(function () {});
 		}
+		// Until nothing new was asked while waiting.
+		function settled() { var w = wait; return w.then(function () { return w === wait ? null : settled(); }); }
 		function recheck() { if (coupon || d.auto) { useCoupon(coupon ? coupon.code : d.auto); } else { rates(); } }
 		function phoneOk() {
 			var v = form.elements.phone.value.replace(/[০-৯]/g, function (c) { return c.charCodeAt(0) - 0x09E6; }).replace(/\D/g, '');
@@ -438,14 +441,14 @@
 			if (bad) { fail(bad[0], bad[1]); return; }
 			clear();
 			clearTimeout(timer);
-			var data = new FormData(form), utm = {}, seen = total;
+			var data = new FormData(form), utm = {}, seen = gross;
 			try { utm = JSON.parse(store('amarco_utm') || '{}'); } catch (x) {}
 			UTM.forEach(function (k) { if (utm[k]) { data.set(k, utm[k]); } });
 			data.set('rid', id);
 			setBusy(true);
-			// A coupon check may still be running: send the total that is on screen after it.
-			wait.then(function () {
-				if (d.woo && total !== seen) { return { success: false, data: { message: d.msg.ship_new } }; }
+			// The first answers, a coupon or delivery charges may still be on their way: send the total that is on screen after them.
+			settled().then(function () {
+				if (d.woo && gross !== seen) { return { success: false, data: { message: d.msg.ship_new } }; }
 				var z = form.querySelector('[name=shipping]:checked');
 				if (z) { data.set('shipping', z.value); }
 				data.set('shown', total);
@@ -480,7 +483,7 @@
 		var p = new FormData(), seen = 'amarco_v_' + d.id;
 		if (!store(seen)) { p.set('view', 1); store(seen, '1'); }
 		restore();
-		send('ping', p).then(function (r) { if (r && r.success) { nonce = r.data.nonce; } }).catch(function () {}).then(recheck);
+		wait = send('ping', p).then(function (r) { if (r && r.success) { nonce = r.data.nonce; } }).catch(function () {}).then(recheck);
 		draw();
 	}
 

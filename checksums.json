@@ -1,16 +1,16 @@
 {
- "version": "1.19.0",
+ "version": "1.19.1",
  "files": {
-  "amarcheckout.php": "53e37d0fd8b1bf06dea81d8361d8573fee868bbd407f74e464d8c117b97d00c3",
-  "assets/admin.css": "915c6441350e69ba659e08ae0fddcedb16db55023cec66a0128da16e9bec78a6",
+  "amarcheckout.php": "37cd82761c29ac5ea6ded3f6236b090ee0cd4f3d2440bbaa93049ecc4fe0cd1d",
+  "assets/admin.css": "f00ab597e6e7d6a96dca39a21c9a030f229f27182f7851e6e52aaa13f892d5cb",
   "assets/admin.js": "f61651c2fab07996fe3a773ade612018a634983925e9aca554317471cc49c0e9",
   "assets/front.css": "5a4846f9fea44915cda3dfaea49eb208d018152101aa1bbce81ee33781ed955a",
-  "assets/front.js": "dc6a6d14f72a64b7fbf4708c03959d003d94acd4d42660251be4b91e801baa23",
+  "assets/front.js": "06f02fcc886eb7ea90f540bc6cafcb45f0c848182dd44d2d5426c88c1734b0a1",
   "assets/index.php": "bfca0de9c65a870d7acb3a36c86498a338e5beaa101e686ada6e3a21b67b7552",
   "assets/inter-license.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
   "assets/inter.woff2": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90",
   "assets/thankyou.js": "19e807fe1a2d87227e0995e4983a031de1b7482ca8c1183db9e660b04beae2eb",
-  "includes/class-amarcheckout-admin.php": "7613d53e72b1a9c4da186f31499743f7c1d1714f20b74aad7c62d435e6bbb419",
+  "includes/class-amarcheckout-admin.php": "12c887751d7c9ab690edd119a2d940e4b20cf0d9ed3ab690b47c761183fef091",
   "includes/class-amarcheckout-checkout.php": "9a8ab4826f0022c2e206e0273bbb78d57fbd968cd79fc1ead627fdbff133677a",
   "includes/class-amarcheckout-elementor.php": "17e157bccae3d23060aef9f8b23cbac8ca5847b89187ac8685a13c39a3721f35",
   "includes/class-amarcheckout-flow.php": "1fdee31cc6af418cfd87638e588b5f82c20dc046be51c6ac27a0415439ee3df8",
@@ -27,7 +27,7 @@
   "includes/index.php": "bfca0de9c65a870d7acb3a36c86498a338e5beaa101e686ada6e3a21b67b7552",
   "includes/step-template.php": "5814e915dd53c1cfe46acf5f8fdcda9a5fa6bb2a8f7f463e94cda1c96e624ef7",
   "index.php": "bfca0de9c65a870d7acb3a36c86498a338e5beaa101e686ada6e3a21b67b7552",
-  "readme.txt": "9b1555c3410a9418029b5cd0062bef7171f4de076c8ddfffd4c8f2fc24061d3b",
+  "readme.txt": "33a5c0f6f3a17de4c7436d2a2678a6cb16496c7438e99f1d6f4abffd879462aa",
   "uninstall.php": "ff9a49d1749419a5b4863ba79c5c58c90af37b31697319dc15d2381d6a6b0cdc"
  }
 }
