@@ -38,15 +38,21 @@ class AmarCheckout_Leads {
 	public static function save( $flow_id, $d ) {
 		global $wpdb;
 		$t = self::table();
-		// A late autosave must not reopen a lead that has just ordered.
-		$wpdb->query( $wpdb->prepare(
+		// A late autosave must not reopen a lead that has just ordered. After that, the same number is a new lead.
+		$just = gmdate( 'Y-m-d H:i:s', time() - 2 * MINUTE_IN_SECONDS );
+		$keep = $wpdb->prepare( "status='converted' AND updated_at > %s", $just );
+		$sql  = $wpdb->prepare(
 			"INSERT INTO $t (flow_id,phone,name,address,items,status,updated_at) VALUES (%d,%s,%s,%s,%s,'open',%s)
 			ON DUPLICATE KEY UPDATE
-				status = IF(status='converted' AND updated_at > %s, 'converted', 'open'),
-				name = VALUES(name), address = VALUES(address), items = VALUES(items), updated_at = VALUES(updated_at)",
+				name = IF($keep, name, VALUES(name)), address = IF($keep, address, VALUES(address)), items = IF($keep, items, VALUES(items)),
+				status = IF($keep, status, 'open'), updated_at = IF(status='converted', updated_at, VALUES(updated_at))",
 			$flow_id, $d['phone'], mb_substr( $d['name'], 0, 190 ), mb_substr( $d['address'], 0, 1000 ), mb_substr( $d['items'], 0, 1000 ),
-			gmdate( 'Y-m-d H:i:s' ), gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS )
-		) );
+			gmdate( 'Y-m-d H:i:s' )
+		);
+		if ( false === $wpdb->query( $sql ) ) {
+			self::install(); // The table was missing, for example after moving the site.
+			$wpdb->query( $sql );
+		}
 	}
 
 	public static function convert( $flow_id, $phone ) {
