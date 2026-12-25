@@ -591,7 +591,7 @@ class AmarCheckout_Admin {
 			if ( self::$flow['gmap'] && ! AmarCheckout_Settings::get( 'gmap' ) ) {
 				echo '<div class="ac-f"><div class="ac-note">Address autocomplete is on, but there is no Google API key yet, so customers see the normal address box. <a href="' . esc_url( admin_url( 'admin.php?page=amarcheckout-settings&tab=pixels' ) ) . '">Add the key</a></div></div>';
 			}
-			self::fields_of( array( 'bd_phone', 'summary', 'sticky', 'layout' ) );
+			self::fields_of( array( 'remember', 'bd_phone', 'summary', 'sticky', 'layout' ) );
 		} );
 	}
 
