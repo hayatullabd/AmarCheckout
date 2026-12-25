@@ -374,7 +374,7 @@
 				if (ME.indexOf(x.n) > -1) { me[x.n] = f[x.n]; }
 			});
 			form.querySelectorAll('[name^="qty["]').forEach(function (e) { q[e.name] = e.value; });
-			store(tabKey, JSON.stringify({ f: f, q: q, on: Array.from(form.querySelectorAll('[name="offer[]"]:checked,[name=shipping]:checked,[name=bump]:checked,[name=payment_method]:checked')).map(function (e) { return [e.name, e.value]; }) }));
+			store(tabKey, JSON.stringify({ f: f, q: q, m: filled && !filled.hidden, on: Array.from(form.querySelectorAll('[name="offer[]"]:checked,[name=shipping]:checked,[name=bump]:checked,[name=payment_method]:checked')).map(function (e) { return [e.name, e.value]; }) }));
 			try {
 				if (d.remember) { localStorage.setItem('amarco_me', JSON.stringify({ t: Date.now(), f: Object.assign(recall(), me) })); } else { localStorage.removeItem('amarco_me'); }
 			} catch (e) {}
@@ -386,12 +386,14 @@
 			} catch (e) { return {}; }
 		}
 		function fill(vals) {
+			var n = 0;
 			d.fields.forEach(function (x) {
 				var e = form.elements[x.n], v = vals[x.n];
 				// Never over something the browser or the customer already filled in.
 				if (!e || typeof v !== 'string' || !v) { return; }
-				if (x.type === 'checkbox') { e.checked = true; } else if (!e.value) { e.value = v; if (e.tagName === 'SELECT' && e.selectedIndex < 0) { e.value = ''; } }
+				if (x.type === 'checkbox') { e.checked = true; } else if (!e.value) { e.value = v; if (e.tagName === 'SELECT' && e.selectedIndex < 0) { e.value = ''; } n++; }
 			});
+			return n;
 		}
 		function restore() {
 			var s = null;
@@ -406,7 +408,21 @@
 				});
 				form.querySelectorAll('[name^="qty["]').forEach(function (e) { var n = parseInt(s.q && s.q[e.name], 10); if (n > 0 && n <= 50) { e.value = n; } });
 			}
-			if (d.remember) { fill(recall()); }
+			if (d.remember && (fill(recall()) || (s && s.m)) && filled) { filled.hidden = false; }
+		}
+		// "Not you?": several people may share one phone.
+		var filled = form.querySelector('.of-filled');
+		if (filled) {
+			filled.querySelector('button').onclick = function () {
+				ME.forEach(function (n) { if (form.elements[n]) { form.elements[n].value = ''; } });
+				filled.hidden = true;
+				touched = true;
+				keep();
+				try { localStorage.removeItem('amarco_me'); } catch (e) {}
+				clear();
+				if (form.elements.district) { rates(); }
+				(form.elements.name || form.elements.phone).focus();
+			};
 		}
 		// Saves what is typed so far. Leaving the page or switching to another app counts too.
 		function lead(leaving) {

@@ -107,6 +107,8 @@ body.amarco-ty-page{margin:0;background:#f3f4f2}
 .amarco .of-wait{margin:0;padding:12px 14px;border:1px dashed var(--of-line);border-radius:min(var(--of-r),14px)}
 .amarco .of-free{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:11px 12px;border:1px solid var(--of-accent);border-radius:min(var(--of-r),14px);background:var(--of-tint);font-weight:700}
 .amarco .of-free::before{content:"";flex:none;width:7px;height:12px;margin:-3px 4px 0 5px;border:solid var(--of-accent);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.amarco .of-filled{display:flex;flex-wrap:wrap;gap:0 8px;align-items:center;margin:0 0 8px;font-size:.9em;color:var(--of-soft)}
+.amarco .of-filled button{min-height:32px;margin:0;padding:4px 0;border:0;background:none;color:var(--of-ink);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer;box-shadow:none}
 /* Phones and narrow columns: name on its own line, price and quantity under it, less empty space. */
 @container (max-width:559px){
 .amarco .of-form{padding:16px 14px}

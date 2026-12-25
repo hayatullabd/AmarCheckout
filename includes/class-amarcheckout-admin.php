@@ -621,7 +621,7 @@ class AmarCheckout_Admin {
 		self::elementor_note();
 		self::card( 'Form Headings', 'Empty a box to go back to the original text.', function () {
 			self::fields_of( array( 'heading', 'subheading' ) );
-			self::texts_of( array( 'delivery', 'pay', 'cod', 'charge', 'total', 'free', 'soldout', 'coupon', 'coupon_btn', 'discount', 'ship_wait' ) );
+			self::texts_of( array( 'delivery', 'pay', 'cod', 'charge', 'total', 'free', 'soldout', 'coupon', 'coupon_btn', 'discount', 'ship_wait', 'filled', 'unfill' ) );
 		} );
 		self::card( 'Validation Error Messages', '{field} becomes the field label.', function () {
 			self::texts_of( array( 'required', 'phone', 'email', 'offer', 'shipping', 'ship_none', 'ship_new', 'payment', 'coupon_bad', 'stock', 'changed', 'repeat', 'busy', 'failed', 'network' ) );
@@ -847,6 +847,10 @@ class AmarCheckout_Admin {
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $t WHERE status=%s ORDER BY updated_at DESC LIMIT 50 OFFSET %d", $tab, ( $page - 1 ) * 50 ) );
 		$base  = admin_url( 'admin.php?page=amarcheckout-leads' );
 		self::title( 'Incomplete orders', '<nav class="ac-ranges"><a href="' . esc_url( $base ) . '"' . ( 'open' === $tab ? ' aria-current="true"' : '' ) . '>To follow up</a><a href="' . esc_url( $base . '&tab=done' ) . '"' . ( 'done' === $tab ? ' aria-current="true"' : '' ) . '>Handled</a></nav>' );
+		$days = (int) AmarCheckout_Settings::get( 'lead_days' );
+		if ( $days ) {
+			echo '<p class="ac-hint">Entries are deleted by themselves ' . (int) $days . ' days after the customer was last seen. ' . ( current_user_can( 'manage_options' ) ? '<a href="' . esc_url( admin_url( 'admin.php?page=amarcheckout-settings' ) ) . '">Change</a>' : '' ) . '</p>';
+		}
 		if ( ! $rows ) {
 			echo '<div class="ac-empty">' . self::icon( 'phone' ) . '<h3>Nothing here</h3><p>Visitors who type a valid phone number but do not order appear here.</p></div>'; // phpcs:ignore
 			return;
