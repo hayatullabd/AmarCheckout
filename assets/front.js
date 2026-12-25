@@ -159,7 +159,7 @@
 		root.dataset.ready = '1';
 		var d = JSON.parse(root.dataset.amarco), form = root.querySelector('form'),
 			btn = form.querySelector('.of-btn'), err = form.querySelector('.of-error'), sum = form.querySelector('.of-summary'),
-			sticky = root.querySelector('.of-sticky'), nonce = '', id = rid(), total = 0, busy = false, timer, coupon = null, wait = Promise.resolve(), asked = 0, started = false;
+			sticky = root.querySelector('.of-sticky'), nonce = '', id = rid(), total = 0, busy = false, timer, coupon = null, wait = Promise.resolve(), asked = 0, started = false, ordered = false, saved = '';
 
 		function money(n) {
 			var dec = Math.abs(n - Math.round(n)) < 0.001 ? 0 : d.money.dec, p = n.toFixed(dec).split('.');
@@ -357,10 +357,25 @@
 			if (!started) { started = true; document.dispatchEvent(new CustomEvent('amarco:start', { detail: { value: total } })); }
 			if (!d.capture) { return; }
 			clearTimeout(timer);
-			timer = setTimeout(function () {
-				if (!busy && phoneOk()) { send('lead', new FormData(form)).catch(function () {}); }
-			}, 1500);
+			timer = setTimeout(function () { lead(); }, 1000);
 		});
+		// Saves what is typed so far. Leaving the page or switching to another app counts too.
+		function lead(leaving) {
+			if (!d.capture || busy || ordered || !phoneOk()) { return; }
+			var x = new FormData(form), now = JSON.stringify(Array.from(x.entries()).filter(function (v) { return typeof v[1] === 'string'; }));
+			if (now === saved) { return; }
+			saved = now;
+			if (leaving && nonce && navigator.sendBeacon) {
+				x.set('action', 'amarco_lead');
+				x.set('flow', d.id);
+				x.set('nonce', nonce);
+				if (navigator.sendBeacon(d.ajax, x)) { return; }
+			}
+			send('lead', x).then(function (r) { if (!r || !r.success) { saved = ''; } }).catch(function () { saved = ''; });
+		}
+		form.addEventListener('change', function (e) { if (d.fields.some(function (f) { return f.n === e.target.name; })) { lead(); } });
+		window.addEventListener('pagehide', function () { lead(true); });
+		document.addEventListener('visibilitychange', function () { if (document.hidden) { lead(true); } });
 		form.addEventListener('submit', function (e) {
 			e.preventDefault();
 			if (busy) { return; }
@@ -390,6 +405,7 @@
 					return;
 				}
 				id = rid();
+				ordered = true;
 				var next = function () { location.href = r.data.redirect; };
 				if (r.data.upsell) { upsell(r.data.upsell, next); } else { next(); }
 			}).catch(function () {
@@ -398,7 +414,7 @@
 			});
 		});
 		// Returning with the browser's back button must not leave the button locked.
-		window.addEventListener('pageshow', function (e) { if (e.persisted) { setBusy(false); } });
+		window.addEventListener('pageshow', function (e) { if (e.persisted) { ordered = false; setBusy(false); } });
 
 		if (sticky) {
 			sticky.firstElementChild.addEventListener('click', function () { form.scrollIntoView({ behavior: 'smooth' }); });
