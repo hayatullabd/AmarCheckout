@@ -1,0 +1,426 @@
+(function () {
+	'use strict';
+	var UTM = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+
+	function store(k, v) {
+		try {
+			if (v === undefined) { return sessionStorage.getItem(k); }
+			sessionStorage.setItem(k, v);
+		} catch (e) { return null; }
+	}
+	function el(tag, cls, text) {
+		var n = document.createElement(tag);
+		if (cls) { n.className = cls; }
+		if (text !== undefined) { n.textContent = text; }
+		return n;
+	}
+	function rid() {
+		var s = '';
+		while (s.length < 24) { s += Math.random().toString(36).slice(2); }
+		return s.slice(0, 24);
+	}
+	// Keep the campaign of the first landing page while the visitor browses.
+	(function () {
+		var q = new URLSearchParams(location.search), o = {};
+		UTM.forEach(function (k) { if (q.get(k)) { o[k] = q.get(k); } });
+		if (o.utm_source) { store('amarco_utm', JSON.stringify(o)); }
+	})();
+
+	/* Google address suggestions. Loaded only when the customer reaches the address box; without Google the box works as usual. */
+	var places;
+	function loadPlaces(key) {
+		if (places) { return places; }
+		places = new Promise(function (ok, no) {
+			function ready() { window.google.maps.importLibrary('places').then(ok, no); }
+			if (window.google && window.google.maps && window.google.maps.importLibrary) { ready(); return; }
+			var s = document.createElement('script');
+			window.amarcoMaps = ready;
+			if (!window.gm_authFailure) { window.gm_authFailure = no; }
+			s.async = true;
+			s.onerror = no;
+			s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&v=weekly&loading=async&libraries=places&callback=amarcoMaps';
+			document.head.append(s);
+		});
+		return places;
+	}
+	function suggest(form, conf) {
+		var box = form.elements.address, field = box && box.closest('.of-field'), lib = null, dead = false, token = null, turn = 0, timer, items = [], active = -1;
+		if (!box) { return; }
+		var list = el('div', 'of-sug'), lid = box.id + '-list';
+		list.id = lid;
+		list.hidden = true;
+		list.setAttribute('role', 'listbox');
+		field.append(list);
+		box.setAttribute('role', 'combobox');
+		box.setAttribute('aria-autocomplete', 'list');
+		box.setAttribute('aria-controls', lid);
+		box.setAttribute('aria-expanded', 'false');
+		box.autocomplete = 'off';
+
+		function stop() { dead = true; close(); }
+		function close() {
+			turn++;
+			clearTimeout(timer);
+			list.hidden = true;
+			items = [];
+			active = -1;
+			box.setAttribute('aria-expanded', 'false');
+			box.removeAttribute('aria-activedescendant');
+		}
+		// House and road stay as typed: only the part after the last comma or line is looked up and replaced.
+		function split() {
+			var v = box.value, m = v.match(/^([\s\S]*[,\n،]\s*)?([^,\n،]*)$/);
+			return m ? [m[1] || '', m[2]] : ['', v];
+		}
+		function mark(i) {
+			var o = list.querySelectorAll('[role=option]');
+			if (active > -1 && o[active]) { o[active].setAttribute('aria-selected', 'false'); }
+			active = i;
+			if (o[i]) {
+				o[i].setAttribute('aria-selected', 'true');
+				o[i].scrollIntoView({ block: 'nearest' });
+				box.setAttribute('aria-activedescendant', o[i].id);
+			}
+		}
+		function key(s) { return s.toLowerCase().replace(/district|zila|জেলা/g, '').replace(/[\s'’.-]/g, ''); }
+		function setDistrict(parts) {
+			var sel = form.elements.district, name = '';
+			(parts || []).forEach(function (c) { if (c.types.indexOf('administrative_area_level_2') > -1) { name = key(c.longText || ''); } });
+			if (!sel || !name) { return; }
+			Object.keys(conf.districts).forEach(function (code) {
+				if (conf.districts[code].some(function (n) { return key(n) === name; })) {
+					sel.value = code;
+					sel.dispatchEvent(new Event('change', { bubbles: true }));
+				}
+			});
+		}
+		function choose(i) {
+			var p = items[i], head = split()[0];
+			if (!p) { return; }
+			box.value = head + p.text.toString();
+			close();
+			box.focus();
+			box.dispatchEvent(new Event('change', { bubbles: true }));
+			// Reading the place also ends Google's billing session, so the letters typed before are not charged one by one.
+			var place = p.toPlace();
+			token = null;
+			place.fetchFields({ fields: ['addressComponents'] }).then(function (r) { setDistrict((r && r.place || place).addressComponents); }).catch(function () {});
+		}
+		function show(found) {
+			list.textContent = '';
+			items = found.map(function (s) { return s.placePrediction; }).filter(Boolean).slice(0, 5);
+			if (!items.length) { close(); return; }
+			items.forEach(function (p, i) {
+				var o = el('div', 'of-opt', p.text.toString());
+				o.id = lid + '-' + i;
+				o.setAttribute('role', 'option');
+				o.setAttribute('aria-selected', 'false');
+				// Before blur, so the list is still there when the click lands.
+				o.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+				o.addEventListener('click', function () { choose(i); });
+				list.append(o);
+			});
+			var by = el('div', 'of-by', 'Google Maps');
+			by.setAttribute('translate', 'no');
+			list.append(by);
+			active = -1;
+			list.hidden = false;
+			box.setAttribute('aria-expanded', 'true');
+		}
+		function ask() {
+			var text = split()[1].trim(), my = ++turn;
+			if (dead || !lib || text.length < 3) { if (!list.hidden) { close(); } return; }
+			token = token || new lib.AutocompleteSessionToken();
+			lib.AutocompleteSuggestion.fetchAutocompleteSuggestions({ input: text, includedRegionCodes: [conf.country], sessionToken: token }).then(function (r) {
+				if (my === turn && document.activeElement === box) { show(r.suggestions || []); }
+			}).catch(stop);
+		}
+		box.addEventListener('focus', function () {
+			if (!lib && !dead) { loadPlaces(conf.key).then(function (l) { lib = l; ask(); }).catch(stop); }
+		});
+		box.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(ask, 350); });
+		box.addEventListener('blur', close);
+		box.addEventListener('keydown', function (e) {
+			if (list.hidden) { return; }
+			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+				e.preventDefault();
+				mark((active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
+			} else if (e.key === 'Enter' && active > -1) {
+				e.preventDefault();
+				choose(active);
+			} else if (e.key === 'Escape') {
+				close();
+			}
+		});
+	}
+
+	function init(root) {
+		if (root.dataset.ready) { return; }
+		root.dataset.ready = '1';
+		var d = JSON.parse(root.dataset.amarco), form = root.querySelector('form'),
+			btn = form.querySelector('.of-btn'), err = form.querySelector('.of-error'), sum = form.querySelector('.of-summary'),
+			sticky = root.querySelector('.of-sticky'), nonce = '', id = rid(), total = 0, busy = false, timer, coupon = null, wait = Promise.resolve(), asked = 0, started = false;
+
+		function money(n) {
+			var dec = Math.abs(n - Math.round(n)) < 0.001 ? 0 : d.money.dec, p = n.toFixed(dec).split('.');
+			p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, d.money.sep);
+			return d.money.format.replace('%1$s', d.money.symbol).replace('%2$s', p.join(d.money.point));
+		}
+		function send(action, data, again) {
+			data.set('action', 'amarco_' + action);
+			data.set('flow', d.id);
+			data.set('nonce', nonce);
+			return fetch(d.ajax, { method: 'POST', body: data, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (r) {
+				if (r && !r.success && r.data && r.data.code === 'nonce' && !again) {
+					nonce = r.data.nonce;
+					return send(action, data, true);
+				}
+				return r;
+			});
+		}
+		function draw() {
+			var sub = 0, free = false, lines = [];
+			form.querySelectorAll('[name="offer[]"]:checked').forEach(function (i) {
+				var o = d.offers[i.value], q = form.elements['qty[' + i.value + ']'];
+				q = q ? parseInt(q.value, 10) || 1 : 1;
+				sub += o.amount * q;
+				free = free || o.free;
+				lines.push([o.name + (q > 1 ? ' × ' + q : ''), money(o.amount * q)]);
+			});
+			if (d.bump && form.elements.bump && form.elements.bump.checked) {
+				sub += d.bump.amount;
+				lines.push([d.bump.name, money(d.bump.amount)]);
+			}
+			free = free || (d.freeMin !== null && sub >= d.freeMin);
+			var off = coupon ? coupon.amount : 0;
+			free = free || !!(coupon && coupon.free);
+			var areas = form.querySelector('.of-areas');
+			var z = form.querySelector('[name=shipping]:checked'), ship = z && !free ? parseFloat(z.dataset.cost) || 0 : 0;
+			if (areas) {
+				// Free delivery: one line instead of the list of areas.
+				var line = free && !d.freeList && !!areas.querySelector('.of-row');
+				areas.hidden = !areas.querySelector('.of-row,.of-wait');
+				areas.querySelector('.of-free').hidden = !line;
+				areas.querySelectorAll('.of-row').forEach(function (r) {
+					var c = parseFloat(r.querySelector('input').dataset.cost) || 0;
+					r.hidden = line;
+					r.querySelector('b').textContent = free || !c ? d.msg.free : money(c);
+				});
+			}
+			if (areas && areas.querySelector('.of-row,.of-wait')) { lines.push([d.msg.charge, free || (z && !ship) ? d.msg.free : z ? money(ship) : '—']); }
+			if (off) { lines.push([d.msg.discount + ' (' + coupon.code.toUpperCase() + ')', '- ' + money(off)]); }
+			total = Math.round((sub - off + ship) * 100) / 100;
+			sum.textContent = '';
+			lines.concat([[d.msg.total, money(total)]]).forEach(function (l, i, all) {
+				var row = el('div', 'of-line' + (i === all.length - 1 ? ' of-total' : ''));
+				row.append(el('span', '', l[0]), el('span', '', l[1]));
+				sum.append(row);
+			});
+			if (!busy) { btn.textContent = d.button + (d.btnTotal ? ' - ' + money(total) : ''); }
+			var pm = form.querySelector('[name=payment_method]:checked');
+			form.querySelectorAll('.of-gwf').forEach(function (g) { g.hidden = !pm || g.dataset.gw !== pm.value; });
+		}
+		// Asks the server what the coupon is worth for the current choice.
+		function useCoupon(code) {
+			var note = form.querySelector('.of-coupon small'), x = new FormData(form);
+			x.set('coupon', code);
+			wait = wait.then(function () { return send('coupon', x); }).then(function (r) {
+				coupon = r && r.success ? r.data : null;
+				if (note) { note.textContent = coupon ? '✓ ' + coupon.code.toUpperCase() : code === d.auto ? '' : r && r.data && r.data.message || d.msg.coupon_bad; }
+				draw();
+				rates();
+			}).catch(function () {});
+		}
+		// Asks WooCommerce for the delivery charges of the current basket and district. Only the newest question counts.
+		function rates() {
+			var my = ++asked, areas = form.querySelector('.of-areas');
+			if (!d.woo || !areas) { return; }
+			wait = wait.then(function () {
+				if (my !== asked) { return null; }
+				var x = new FormData(form);
+				if (coupon) { x.set('coupon', coupon.code); }
+				return send('rates', x);
+			}).then(function (r) {
+				if (my !== asked || !r || !r.success) { return; }
+				var old = form.querySelector('[name=shipping]:checked'), keep = old && r.data.rows.some(function (s) { return s.id === old.value; }) ? old.value : '';
+				areas.querySelectorAll('.of-row,.of-wait').forEach(function (n) { n.remove(); });
+				r.data.rows.forEach(function (s, i) {
+					var row = el('label', 'of-row'), input = el('input');
+					input.type = 'radio';
+					input.name = 'shipping';
+					input.value = s.id;
+					input.dataset.cost = s.cost;
+					input.checked = keep ? s.id === keep : !i;
+					row.append(input, el('span', '', s.label), el('b'));
+					areas.append(row);
+				});
+				if (r.data.note) { areas.append(el('p', 'of-wait', r.data.note)); }
+				draw();
+			}).catch(function () {});
+		}
+		function recheck() { if (coupon || d.auto) { useCoupon(coupon ? coupon.code : d.auto); } else { rates(); } }
+		function phoneOk() {
+			var v = form.elements.phone.value.replace(/[০-৯]/g, function (c) { return c.charCodeAt(0) - 0x09E6; }).replace(/\D/g, '');
+			return d.bdPhone ? /^(00)?(88)?01[3-9]\d{8}$/.test(v) : v.length >= 7 && v.length <= 15;
+		}
+		function clear() {
+			err.hidden = true;
+			form.querySelectorAll('.of-bad').forEach(function (n) { n.classList.remove('of-bad'); });
+		}
+		function fail(msg, field) {
+			clear();
+			err.textContent = msg;
+			err.hidden = false;
+			var f = field && form.querySelector('[name="' + field + '"]');
+			if (f) {
+				f.closest('.of-field,.of-set').classList.add('of-bad');
+				f.focus({ preventScroll: true });
+			}
+			(f ? f.closest('.of-field,.of-set') : err).scrollIntoView({ block: 'center', behavior: 'smooth' });
+		}
+		function check() {
+			if (!form.querySelector('[name="offer[]"]:checked')) { return [d.msg.offer]; }
+			for (var i = 0; i < d.fields.length; i++) {
+				var f = d.fields[i], e = form.elements[f.n], v = f.type === 'checkbox' ? (e.checked ? '1' : '') : e.value.trim();
+				if (f.req && !v) { return [d.msg.required.replace('{field}', f.label), f.n]; }
+				if (f.n === 'phone' && !phoneOk()) { return [d.msg.phone, f.n]; }
+				if (f.type === 'email' && v && !/^\S+@\S+\.\S+$/.test(v)) { return [d.msg.email, f.n]; }
+			}
+			var none = form.querySelector('.of-areas .of-wait');
+			if (none) { return [none.textContent, form.elements.district ? 'district' : '']; }
+			if (form.querySelector('[name=shipping]') && !form.querySelector('[name=shipping]:checked')) { return [d.msg.shipping, 'shipping']; }
+			return null;
+		}
+		function setBusy(b) {
+			busy = b;
+			btn.disabled = b;
+			if (b) { btn.textContent = d.msg.sending; } else { draw(); }
+		}
+		function upsell(u, next) {
+			var m = el('div', 'of-modal'), box = el('div', 'amarco'), yes = el('button', 'of-btn', u.yes), no = el('button', 'of-no', u.no), p = el('p', 'of-up-price');
+			box.style.cssText = root.style.cssText;
+			box.style.setProperty('--of-accent', getComputedStyle(root).getPropertyValue('--of-accent'));
+			m.setAttribute('role', 'dialog');
+			m.setAttribute('aria-modal', 'true');
+			m.setAttribute('aria-label', u.title);
+			yes.type = no.type = 'button';
+			box.append(el('h3', '', u.title));
+			if (u.image) { var i = el('img'); i.src = u.image; i.alt = ''; box.append(i); }
+			box.append(el('p', '', u.name));
+			if (u.text) { box.append(el('p', '', u.text)); }
+			if (u.was) { p.append(el('del', '', u.was)); }
+			p.append(u.price);
+			box.append(p, yes, no);
+			m.append(box);
+			document.body.append(m);
+			yes.focus();
+			no.onclick = next;
+			yes.onclick = function () {
+				yes.disabled = no.disabled = true;
+				var x = new FormData();
+				x.set('order', u.order);
+				x.set('key', u.key);
+				// The main order already exists, so the customer continues whatever happens here.
+				send('upsell', x).then(next, next);
+			};
+		}
+
+		form.addEventListener('click', function (e) {
+			var b = e.target.closest('[data-step]'), card = e.target.closest('.of-offer');
+			// The whole card selects the package, not only its name.
+			if (card && !e.target.closest('label,.of-qty')) {
+				var pick = card.querySelector('[name="offer[]"]');
+				if (!pick.disabled) { pick.click(); }
+			}
+			if (!b) { return; }
+			var i = b.parentNode.querySelector('input');
+			i.value = Math.min(50, Math.max(1, (parseInt(i.value, 10) || 1) + parseInt(b.dataset.step, 10)));
+			draw();
+			recheck();
+		});
+		form.addEventListener('change', function (e) {
+			draw();
+			if (/^(offer|bump)/.test(e.target.name)) { recheck(); } else if (e.target.name === 'district') { rates(); }
+		});
+		if (d.maps) { suggest(form, d.maps); }
+		var cb = form.querySelector('.of-coupon');
+		if (cb) {
+			cb.querySelector('button').onclick = function () { var c = cb.querySelector('input').value.trim(); if (c) { useCoupon(c); } };
+			cb.querySelector('input').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); cb.querySelector('button').click(); } });
+		}
+		if (d.tabText) {
+			var title = document.title;
+			document.addEventListener('visibilitychange', function () { document.title = document.hidden ? d.tabText : title; });
+		}
+		form.addEventListener('input', function () {
+			if (!err.hidden) { clear(); }
+			if (!started) { started = true; document.dispatchEvent(new CustomEvent('amarco:start', { detail: { value: total } })); }
+			if (!d.capture) { return; }
+			clearTimeout(timer);
+			timer = setTimeout(function () {
+				if (!busy && phoneOk()) { send('lead', new FormData(form)).catch(function () {}); }
+			}, 1500);
+		});
+		form.addEventListener('submit', function (e) {
+			e.preventDefault();
+			if (busy) { return; }
+			// No real orders from inside the Elementor editor.
+			if (window.elementorFrontend && window.elementorFrontend.isEditMode && window.elementorFrontend.isEditMode()) { return; }
+			var bad = check();
+			if (bad) { fail(bad[0], bad[1]); return; }
+			clear();
+			clearTimeout(timer);
+			var data = new FormData(form), utm = {}, seen = total;
+			try { utm = JSON.parse(store('amarco_utm') || '{}'); } catch (x) {}
+			UTM.forEach(function (k) { if (utm[k]) { data.set(k, utm[k]); } });
+			data.set('rid', id);
+			setBusy(true);
+			// A coupon check may still be running: send the total that is on screen after it.
+			wait.then(function () {
+				if (d.woo && total !== seen) { return { success: false, data: { message: d.msg.ship_new } }; }
+				var z = form.querySelector('[name=shipping]:checked');
+				if (z) { data.set('shipping', z.value); }
+				data.set('shown', total);
+				if (coupon) { data.set('coupon', coupon.code); }
+				return send('order', data);
+			}).then(function (r) {
+				if (!r || !r.success) {
+					setBusy(false);
+					fail(r && r.data && r.data.message || d.msg.failed, r && r.data && r.data.field);
+					return;
+				}
+				id = rid();
+				var next = function () { location.href = r.data.redirect; };
+				if (r.data.upsell) { upsell(r.data.upsell, next); } else { next(); }
+			}).catch(function () {
+				setBusy(false);
+				fail(d.msg.network);
+			});
+		});
+		// Returning with the browser's back button must not leave the button locked.
+		window.addEventListener('pageshow', function (e) { if (e.persisted) { setBusy(false); } });
+
+		if (sticky) {
+			sticky.firstElementChild.addEventListener('click', function () { form.scrollIntoView({ behavior: 'smooth' }); });
+			if ('IntersectionObserver' in window) {
+				new IntersectionObserver(function (x) { sticky.hidden = x[x.length - 1].isIntersecting; }).observe(form);
+			}
+		}
+		var p = new FormData(), seen = 'amarco_v_' + d.id;
+		if (!store(seen)) { p.set('view', 1); store(seen, '1'); }
+		send('ping', p).then(function (r) { if (r && r.success) { nonce = r.data.nonce; } }).catch(function () {}).then(recheck);
+		draw();
+	}
+
+	function all() { document.querySelectorAll('.amarco[data-amarco]').forEach(init); }
+	if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', all); } else { all(); }
+
+	// Any "#order" link or button on the landing page scrolls to the form.
+	document.addEventListener('click', function (e) {
+		var a = e.target.closest && e.target.closest('a[href$="#order"]'), f = document.querySelector('.amarco[data-amarco]');
+		if (a && f && !document.getElementById('order')) { e.preventDefault(); f.scrollIntoView({ behavior: 'smooth' }); }
+	});
+	window.addEventListener('elementor/frontend/init', function () {
+		window.elementorFrontend.hooks.addAction('frontend/element_ready/amarco_checkout.default', all);
+	});
+})();

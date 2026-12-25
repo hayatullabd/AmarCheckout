@@ -1,0 +1,293 @@
+jQuery(function ($) {
+	'use strict';
+	var $form = $('.ac-editor[data-id]'), $toast = $('.ac-toast'), toastTimer, n = Date.now();
+
+	function toast(text, bad) {
+		clearTimeout(toastTimer);
+		$toast.text(text).toggleClass('bad', !!bad).addClass('show');
+		toastTimer = setTimeout(function () { $toast.removeClass('show'); }, bad ? 6000 : 2200);
+	}
+
+	var menuAt = 0;
+	window.addEventListener('scroll', function () { if (Date.now() - menuAt > 250) { $('.ac-menu[open]').prop('open', false); } }, true);
+
+	/* dialogs, menus, live switch in the list */
+	$(document).on('click', '[data-open]', function () {
+		// Not modal: the product search list lives in <body> and would end up behind a modal dialog.
+		var d = document.getElementById(this.dataset.open);
+		d.show();
+		$(d).find('input[type=text]').first().trigger('focus');
+	}).on('click', '[data-close]', function () {
+		$(this).closest('dialog')[0].close();
+	}).on('click', function (e) {
+		$('.ac-menu[open]').each(function () { if (!this.contains(e.target)) { this.open = false; } });
+	}).on('click', '.ac-menu summary', function () {
+		// Fixed position: a short table must not cut the menu off.
+		menuAt = Date.now();
+		var r = this.getBoundingClientRect(), box = this.nextElementSibling, up = r.bottom + 150 > window.innerHeight;
+		$(box).css({ position: 'fixed', right: Math.max(8, document.documentElement.clientWidth - r.right), top: up ? 'auto' : r.bottom + 4, bottom: up ? window.innerHeight - r.top + 4 : 'auto' });
+	}).on('click', '.ac-copy', function () {
+		this.select();
+		if (navigator.clipboard) { navigator.clipboard.writeText(this.value).then(function () { toast('Copied'); }, function () {}); }
+	}).on('change', '.ac-live', function () {
+		var box = this, on = box.checked;
+		$.post(ajaxurl, { action: 'amarco_status', nonce: amarcoAdmin.nonce, id: box.dataset.id, live: on ? 1 : '' }).done(function (r) {
+			if (r && r.success) { toast(on ? 'Flow is live' : 'Flow is off. The form is hidden on your page.'); } else { fail(); }
+		}).fail(fail);
+		function fail() { box.checked = !on; toast('Could not change it. Reload the page and try again.', true); }
+	});
+	$(document).on('keydown', function (e) { if (e.key === 'Escape' && !$('.select2-container--open').length) { $('.ac-dialog[open]').each(function () { this.close(); }); } });
+
+	/* flow list */
+	function filter() {
+		var q = $('.ac-search input').val().toLowerCase().trim(), st = $('.ac-filter').val(), n = 0;
+		$('.ac-flows tbody tr').each(function () {
+			var ok = (!st || this.dataset.status === st) && this.dataset.name.indexOf(q) > -1;
+			this.hidden = !ok;
+			n += ok ? 1 : 0;
+		});
+		$('.ac-flows').next('.ac-none').prop('hidden', n > 0);
+	}
+	$(document).on('input', '.ac-search input', filter).on('change', '.ac-filter', filter).on('change', '.ac-jump', function () { location.href = this.value; });
+
+	/* chart: one metric at a time, one axis */
+	$('.ac-chartbox').each(function () {
+		var $box = $(this), data = $box.data('series'), sym = $box.data('money'), plot = $box.find('.ac-chart')[0], metric = 'revenue', NS = 'http://www.w3.org/2000/svg';
+		function show(v) { var t = Math.round(v).toLocaleString('en-US'); return metric === 'revenue' ? $.trim(sym) + ' ' + t : t; }
+		function el(tag, at, parent, text) {
+			var e = document.createElementNS(NS, tag);
+			for (var k in at) { e.setAttribute(k, at[k]); }
+			if (text !== undefined) { e.textContent = text; }
+			parent.appendChild(e);
+			return e;
+		}
+		function nice(m) {
+			var step = Math.pow(10, Math.floor(Math.log10(m / 4))), r = m / 4 / step;
+			return Math.max(1, step * (r > 5 ? 10 : r > 2 ? 5 : r > 1 ? 2 : 1));
+		}
+		function draw() {
+			plot.textContent = '';
+			var vals = data.map(function (d) { return d[metric]; }), max = Math.max.apply(null, vals), name = $box.find('[data-metric=' + metric + '] span').text();
+			if (data.length < 2 || !max) {
+				$('<p class="ac-none">').text(max ? 'Choose 7 days or more to see a chart.' : 'No data for this period yet.').appendTo(plot);
+				return;
+			}
+			var W = plot.clientWidth, H = 260, st = nice(max), top = Math.ceil(max / st) * st, L = 14 + show(top).length * 7.500, R = 14, T = 14, B = 30;
+			var svg = el('svg', { width: W, height: H }, plot), x = function (i) { return L + i * (W - L - R) / (data.length - 1); }, y = function (v) { return T + (1 - v / top) * (H - T - B); };
+			for (var g = 0; g <= top + 0.001; g += st) {
+				el('line', { x1: L, x2: W - R, y1: y(g), y2: y(g), 'class': 'g' }, svg);
+				el('text', { x: L - 8, y: y(g) + 4, 'text-anchor': 'end' }, svg, show(g));
+			}
+			var every = Math.ceil(data.length / Math.max(2, Math.floor((W - L) / 80)));
+			data.forEach(function (d, i) {
+				if (i % every === 0) { el('text', { x: x(i), y: H - 8, 'text-anchor': i ? (i === data.length - 1 ? 'end' : 'middle') : 'start' }, svg, d.d); }
+			});
+			var line = vals.map(function (v, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); }).join('');
+			el('path', { d: line + 'L' + x(data.length - 1) + ' ' + y(0) + 'L' + x(0) + ' ' + y(0) + 'Z', 'class': 'a' }, svg);
+			el('path', { d: line, 'class': 'l' }, svg);
+			var cross = el('line', { y1: T, y2: H - B, 'class': 'c', visibility: 'hidden' }, svg), dot = el('circle', { r: 5, 'class': 'd', visibility: 'hidden' }, svg), $tip = $('<div class="ac-tip" hidden>').appendTo(plot);
+			svg.addEventListener('pointermove', function (e) {
+				var px = e.clientX - svg.getBoundingClientRect().left, i = Math.max(0, Math.min(data.length - 1, Math.round((px - L) / (W - L - R) * (data.length - 1))));
+				cross.setAttribute('x1', x(i));
+				cross.setAttribute('x2', x(i));
+				dot.setAttribute('cx', x(i));
+				dot.setAttribute('cy', y(vals[i]));
+				cross.setAttribute('visibility', 'visible');
+				dot.setAttribute('visibility', 'visible');
+				$tip.empty().append($('<b>').text(show(vals[i])), $('<span>').text(name + ', ' + data[i].d)).prop('hidden', false).css({ left: Math.min(W - 150, Math.max(0, x(i) + (x(i) > W / 2 ? -152 : 12))), top: Math.max(0, y(vals[i]) - 50) });
+			});
+			svg.addEventListener('pointerleave', function () {
+				cross.setAttribute('visibility', 'hidden');
+				dot.setAttribute('visibility', 'hidden');
+				$tip.prop('hidden', true);
+			});
+		}
+		$box.on('click', '[data-metric]', function () {
+			metric = this.dataset.metric;
+			$box.find('[data-metric]').attr('aria-pressed', 'false');
+			this.setAttribute('aria-pressed', 'true');
+			draw();
+		});
+		new ResizeObserver(function () { draw(); }).observe($box[0]);
+	});
+
+	/* Google key check, from this browser, the same way a customer's browser uses it */
+	$('.ac-maptest').on('click', function () {
+		var $out = $('.ac-mapresult'), key = $('#ac-gmap').val().trim(), $b = $(this), over = false;
+		function say(t, good) { over = true; $b.prop('disabled', false); $out.text(t).css('color', good ? '#086239' : '#b3261e'); }
+		if (!key) { say('Paste a key first.'); return; }
+		if (key !== this.dataset.key) { say('Save the settings first, then test.'); return; }
+		$b.prop('disabled', true);
+		$out.text('Checking...').css('color', '');
+		window.gm_authFailure = function () { say('Google refused this key. Check billing, that Maps JavaScript API is enabled, and the website limit of the key.'); };
+		window.amarcoMapTest = function () {
+			window.google.maps.importLibrary('places').then(function (p) {
+				return p.AutocompleteSuggestion.fetchAutocompleteSuggestions({ input: 'Dhanmondi', sessionToken: new p.AutocompleteSessionToken() });
+			}).then(function (r) { if (!over) { say('The key works. Google returned ' + r.suggestions.length + ' suggestions.', true); } }).catch(function (e) { if (!over) { say('Google answered: ' + String(e && e.message || e).slice(0, 200) + ' Check that Places API (New) is enabled.'); } });
+		};
+		if (window.google && window.google.maps) { window.amarcoMapTest(); return; }
+		var s = document.createElement('script');
+		s.async = true;
+		s.onerror = function () { say('Google could not be reached.'); };
+		s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&v=weekly&loading=async&libraries=places&callback=amarcoMapTest';
+		document.head.append(s);
+	});
+
+	if (!$form.length) { return; }
+
+	/* tabs */
+	var tab = '', dirty = false, saving = null, tabbed = false;
+	function open(name, past) {
+		if (tab === name) { return; }
+		tab = name;
+		$('.ac-panel').each(function () { this.hidden = this.dataset.panel !== name; });
+		$('.ac-nav button').each(function () { if (this.dataset.tab === name) { this.setAttribute('aria-current', 'page'); } else { this.removeAttribute('aria-current'); } });
+		$form.toggleClass('home', name === 'steps');
+		$('.ac-navset').each(function () {
+			var mine = !!this.querySelector('[data-tab="' + name + '"]');
+			this.hidden = !mine;
+			if (mine) { $('.ac-cnow').text(this.dataset.title); }
+		});
+		var u = new URL(location.href);
+		u.searchParams.set('tab', name);
+		u.searchParams.delete('imported');
+		if (!past) { history[tabbed ? 'pushState' : 'replaceState']({ tab: name }, '', u); }
+		tabbed = true;
+		window.scrollTo(0, 0);
+		// On small screens the menu is one sliding row: bring the open item into view.
+		var nav = $('.ac-nav')[0], cur = $(nav).find('[aria-current]')[0];
+		if (cur) { nav.scrollLeft += cur.getBoundingClientRect().left - nav.getBoundingClientRect().left - 40; }
+	}
+	$form.on('click', 'button[data-tab]', function () { open(this.dataset.tab); });
+	window.addEventListener('popstate', function (e) { if (e.state && e.state.tab) { open(e.state.tab, true); } });
+
+	/* unsaved state */
+	function mark() {
+		dirty = true;
+		$('.ac-state').text('Unsaved changes').addClass('dirty');
+		$form.addClass('unsaved');
+	}
+	$form.on('input change', function (e) { if (e.target.name) { mark(); } });
+	window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+	function save() {
+		if (saving) { return saving; }
+		var $b = $('.ac-save').prop('disabled', true), data = $form.serializeArray();
+		data.unshift({ name: 'action', value: 'amarco_save' }, { name: 'nonce', value: amarcoAdmin.nonce }, { name: 'id', value: $form.data('id') });
+		data.push({ name: 'end', value: 1 });
+		dirty = false;
+		$('.ac-state').text('Saving...').removeClass('dirty');
+		saving = $.post(ajaxurl, $.param(data)).then(function (r) {
+			if (!r || !r.success) { return $.Deferred().reject(r && r.data && r.data.message); }
+			$('[data-panel=steps]').html(r.data.steps);
+			if (!dirty) { $('.ac-state').text('Saved'); $form.removeClass('unsaved'); }
+			if (!dirty) { $.each(r.data.slugs, function (k, html) { $('.ac-slugbox[data-kind=' + k + ']').replaceWith(html); }); }
+			$('.ac-cname').text($('.ac-title').val());
+			toast('Saved');
+		}).fail(function (m) {
+			dirty = true;
+			$('.ac-state').text('Not saved').addClass('dirty');
+			toast(typeof m === 'string' ? m : 'Could not save. Check your internet, then try again.', true);
+		}).always(function () { $b.prop('disabled', false); saving = null; });
+		return saving;
+	}
+	$form.on('submit', function (e) { e.preventDefault(); save(); });
+	$(document).on('keydown', function (e) {
+		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+	});
+	// Opening the page editor must never lose what was just typed.
+	$form.on('click', '.ac-savefirst', function (e) {
+		if (!dirty) { return; }
+		e.preventDefault();
+		var href = this.href;
+		save().then(function () { location.href = href; });
+	});
+
+	// Draft or Published takes effect at once, like a switch.
+	$form.on('change', '.ac-pub input', function () { save(); });
+	function fit() { if (window.CSS && CSS.supports('field-sizing', 'content')) { return; } var t = $('.ac-title')[0]; t.style.width = Math.min(34, Math.max(6, t.value.length + 2)) + 'ch'; }
+	$form.on('input', '.ac-title', fit);
+	fit();
+
+	/* what the customer pays after the discount, while typing */
+	function pays($r) {
+		var num = function (s) { return parseFloat($r.find(s).val()) || 0; }, type = $r.find('.ac-disc select').val(), v = num('.ac-disc input'),
+			base = $r.find('.ac-rp').val() !== '' ? num('.ac-rp') : (parseFloat($r.attr('data-unit')) || 0) * (num('[name$="[qty]"]') || 1),
+			end = type === 'percent' ? base - base * Math.min(100, v) / 100 : type === 'fixed' ? base - v : base;
+		$r.find('.ac-disc input').prop('hidden', type === 'none');
+		$r.find('.ac-pays').text(type !== 'none' && v > 0 && base > 0 ? 'Customer pays ' + $.trim($r.find('.ac-money b').first().text()) + ' ' + (Math.round(Math.max(0, end) * 100) / 100).toLocaleString('en-US') : '');
+	}
+	function dval(radio) {
+		var p = radio.name.replace(/^amarco\[(.+)_dtype\]$/, '$1');
+		$('#ac-' + p + '_dval').closest('.ac-f').prop('hidden', $form.find('[name="amarco[' + p + '_dtype]"]:checked').val() === 'none');
+	}
+	$('.ac-orow').each(function () { pays($(this)); });
+	$form.find('[name$="_dtype]"]:checked').each(function () { dval(this); });
+
+	/* rows */
+	$('.ac-rows').sortable({ handle: '.ac-grip', axis: 'y', tolerance: 'pointer', forcePlaceholderSize: true, update: mark });
+	function oneArea() {
+		var $a = $form.find('.ac-rows .ac-area');
+		if (!$a.filter(':checked').length) { $a.first().prop('checked', true); }
+	}
+	$form.on('click', '.ac-add', function () {
+		var $box = $(this).parent(), key = 'c_';
+		while (key.length < 10) { key += Math.random().toString(36).slice(2, 10 - key.length + 2); }
+		var $row = $($.parseHTML($.trim($box.children('.ac-tpl').html().replace(/__i__/g, n++).replace(/__k__/g, key))));
+		$box.children('.ac-rows').children('details').prop('open', false);
+		$box.children('.ac-rows').append($row);
+		$(document.body).trigger('wc-enhanced-select-init');
+		$row.filter('details,div').find('input[type=text]').first().trigger('focus');
+		oneArea();
+		mark();
+	}).on('change', '[name="amarco[own_ship]"]', function () {
+		$form.find('.ac-own').prop('hidden', !this.checked);
+		$form.find('.ac-woo').prop('hidden', this.checked);
+	}).on('change', '.ac-area', function () {
+		// Exactly one area stays selected, so switching one off is not possible.
+		$form.find('.ac-area').not(this).prop('checked', false);
+		this.checked = true;
+	}).on('click', '.ac-del', function () {
+		$(this).closest('.ac-row').remove();
+		oneArea();
+		mark();
+	}).on('click', '.ac-grip', function (e) {
+		e.preventDefault();
+	}).on('input', '.ac-rn', function () {
+		var $r = $(this).closest('.ac-row'), p = $r.find('.wc-product-search option:selected').text().replace(/\s*\([^)]*\)\s*$/, '');
+		$r.find('.ac-rname b').text(this.value || p || 'New');
+	}).on('change', '.ac-row .wc-product-search', function () {
+		var $r = $(this).closest('.ac-row');
+		$r.find('.ac-rname small:not(.ac-pays)').text(this.value ? 'Save to see its price' : 'Select a product');
+		$r.find('.ac-rn').trigger('input');
+		$r.attr('data-unit', 0);
+		pays($r);
+	}).on('input change', '.ac-orow input[type=number], .ac-disc select', function () {
+		pays($(this).closest('.ac-row'));
+	}).on('change', '[name$="_dtype]"]', function () {
+		dval(this);
+	}).on('change', '.ac-default', function () {
+		// One package at a time means one default.
+		if (this.checked && $form.find('[name="amarco[mode]"]:checked').val() === 'single') { $form.find('.ac-default').not(this).prop('checked', false); }
+	}).on('change', '.ac-on', function () {
+		$(this).closest('.ac-row').toggleClass('ac-off', !this.checked);
+	}).on('change', '.ac-type', function () {
+		$(this).closest('.ac-body').find('.ac-opts').prop('hidden', this.value !== 'select');
+	});
+
+	/* paired inputs */
+	$form.on('input', '.ac-color input[type=color]', function () {
+		$(this).next().val(this.value).trigger('change');
+	}).on('input', '.ac-color input[type=text]', function () {
+		if (/^#[0-9a-f]{6}$/i.test(this.value)) { $(this).prev().val(this.value); }
+	}).on('input', '.ac-range input', function () {
+		$(this).siblings('input').val(this.value);
+		if (this.type === 'range') { mark(); }
+	}).on('click', '.ac-copylink', function () {
+		var link = this.dataset.link;
+		if (dirty) { toast('Save first, then copy the link.', true); return; }
+		if (navigator.clipboard) { navigator.clipboard.writeText(link).then(function () { toast('Link copied'); }, function () { window.prompt('Copy this link', link); }); } else { window.prompt('Copy this link', link); }
+	});
+
+	open($form.data('tab'));
+});
