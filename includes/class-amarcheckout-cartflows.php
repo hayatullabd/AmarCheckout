@@ -80,8 +80,8 @@ class AmarCheckout_Cartflows {
 				foreach ( array( 'next_step_text', 'button_text', 'text', 'title' ) as $k ) {
 					$t = '' === $t && is_string( $set[ $k ] ?? null ) ? $set[ $k ] : $t;
 				}
-				$els[ $i ]['widgetType'] = 'button';
-				$els[ $i ]['settings']   = $new + array( 'text' => '' !== $t ? $t : 'অর্ডার করুন', 'align' => 'center', 'link' => array( 'url' => '#order' ) );
+				$els[ $i ]['widgetType'] = 'amarco_button';
+				$els[ $i ]['settings']   = $new + array( 't_text' => '' !== $t ? $t : 'অর্ডার করুন' );
 			} elseif ( 'widget' === ( $e['elType'] ?? '' ) && ! in_array( $type, array( 'icon', 'heading', 'divider', 'spacer' ), true ) ) {
 				$seen['more'] = 1;
 			}

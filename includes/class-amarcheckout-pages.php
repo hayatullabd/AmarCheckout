@@ -154,7 +154,7 @@ class AmarCheckout_Pages {
 	/** Points the AmarCheckout widgets inside a design at another flow. */
 	private static function repoint( $els, $flow_id ) {
 		foreach ( $els as $i => $e ) {
-			if ( in_array( $e['widgetType'] ?? '', array( 'amarco_checkout', 'amarco_thankyou' ), true ) ) {
+			if ( in_array( $e['widgetType'] ?? '', array( 'amarco_checkout', 'amarco_thankyou', 'amarco_button', 'amarco_price' ), true ) ) {
 				$els[ $i ]['settings']         = (array) ( $e['settings'] ?? array() );
 				$els[ $i ]['settings']['flow'] = (string) $flow_id;
 			}

@@ -490,6 +490,28 @@
 	function all() { document.querySelectorAll('.amarco[data-amarco]').forEach(init); }
 	if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', all); } else { all(); }
 
+	function show(f) { (document.getElementById('order') || f).scrollIntoView({ behavior: 'smooth' }); }
+	// The order button of the landing page: chooses its package, then goes to the form if that is on this page.
+	document.addEventListener('click', function (e) {
+		var a = e.target.closest && e.target.closest('.of-go a'), f = document.querySelector('.amarco[data-amarco]');
+		if (!a || !f) { return; }
+		e.preventDefault();
+		var pick = a.dataset.pick && f.querySelector('[name="offer[]"][value="' + a.dataset.pick + '"]');
+		if (pick && !pick.disabled && !pick.checked) { pick.click(); }
+		show(f);
+	});
+	// Coming from the button on another page.
+	function arrive() {
+		var f = document.querySelector('.amarco[data-amarco]');
+		if (location.hash === '#order' && f && !document.getElementById('order')) { show(f); }
+		document.querySelectorAll('.of-go.of-fixed').forEach(function (b) {
+			// One fixed bar is enough: the form's own wins.
+			if (document.querySelector('.amarco .of-sticky')) { b.classList.remove('of-fixed'); return; }
+			if (f && 'IntersectionObserver' in window) { new IntersectionObserver(function (x) { b.classList.toggle('of-away', x[x.length - 1].isIntersecting); }).observe(f); }
+		});
+	}
+	if (document.readyState === 'complete') { arrive(); } else { window.addEventListener('load', arrive); }
+
 	// Any "#order" link or button on the landing page scrolls to the form.
 	document.addEventListener('click', function (e) {
 		var a = e.target.closest && e.target.closest('a[href$="#order"]'), f = document.querySelector('.amarco[data-amarco]');

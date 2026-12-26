@@ -196,3 +196,24 @@ body.amarco-ty-page{margin:0;background:#f3f4f2}
 }
 @container (max-width:279px){.amarco .of-buy{margin-left:0}}
 @media (max-width:600px){.amarco-step{padding:12px 10px 28px}}
+
+.amarco.of-part{container-type:normal;max-width:none;margin:0}
+.of-go{display:flex;justify-content:center}
+.amarco.of-go .of-btn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:auto;max-width:100%;padding:12px 28px}
+.of-go .of-go-t{display:flex;align-items:center;justify-content:center;gap:10px}
+.of-go i{font-size:1em}.of-go svg{width:1em;height:1em;fill:currentColor;flex:none}
+.of-go small{font-size:.76em;font-weight:500;opacity:.92}
+.of-pulse .of-btn{animation:of-pulse 2.4s ease-in-out infinite}
+@keyframes of-pulse{0%,70%,100%{transform:none}80%{transform:scale(1.035)}90%{transform:scale(.99)}}
+.of-pr{display:flex;flex-direction:column;align-items:center;gap:6px}
+.of-pr .of-pr-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.of-pr del{color:var(--of-soft);font-size:20px;text-decoration-thickness:2px}
+.of-pr strong{color:var(--of-accent);font-size:36px;line-height:1.15;font-weight:800}
+.of-pr .of-pr-save{background:var(--of-btn);color:var(--of-btn-ink);border-radius:99px;padding:3px 14px;font-size:15px;font-weight:600}
+.of-pr .of-pr-note{color:var(--of-soft);font-size:15px}
+@media(max-width:767px){
+.amarco.of-go.of-fixed{position:fixed;left:0;right:0;bottom:0;z-index:9989;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--of-line)}
+.amarco.of-go.of-fixed .of-btn{width:100%}
+.of-go.of-away{display:none}
+}
+@media(prefers-reduced-motion:reduce){.of-pulse .of-btn{animation:none}}

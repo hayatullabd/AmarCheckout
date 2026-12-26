@@ -40,6 +40,7 @@ The page asks for its nonce after loading, so a cached page never holds an expir
 | `class-amarcheckout-updates.php` | Updates from GitHub Releases |
 | `class-amarcheckout-admin.php`, `-reports.php`, `-settings.php`, `-tools.php` | Admin screens and actions |
 | `class-amarcheckout-cartflows.php` | Reads CartFlows export files |
+| `class-amarcheckout-parts.php` | Order button, price box, clearing of cached pages |
 | `class-amarcheckout-elementor.php` | Elementor widgets |
 
 ## Stored data

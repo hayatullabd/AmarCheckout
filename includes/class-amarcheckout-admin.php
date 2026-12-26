@@ -818,6 +818,7 @@ class AmarCheckout_Admin {
 		}
 		update_post_meta( $id, '_amarco', wp_slash( $new ) );
 		AmarCheckout_Pages::save( $id );
+		AmarCheckout_Parts::fresh( $id );
 		wp_update_post( array( 'ID' => $id, 'post_title' => wp_slash( sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) ) ), 'post_status' => empty( $_POST['live'] ) ? 'draft' : 'publish' ) ); // phpcs:ignore
 		self::$flow = AmarCheckout_Flow::get( $id );
 		ob_start();
