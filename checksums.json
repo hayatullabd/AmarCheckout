@@ -1,7 +1,7 @@
 {
- "version": "1.19.2",
+ "version": "1.19.3",
  "files": {
-  "amarcheckout.php": "0c8f6710e61baea77e390d71ef882304ef5982d5a39ca4ab45ee3ab7116ef842",
+  "amarcheckout.php": "d70ab7be91a9deb08af2c9287feeb2fe4102ea382f110a231141de00051d5f68",
   "assets/admin.css": "baa94e5e8ace1a6f1f95084fb48ad87ada7001118f3107a3c8c18991f5ffd145",
   "assets/admin.js": "f61651c2fab07996fe3a773ade612018a634983925e9aca554317471cc49c0e9",
   "assets/front.css": "5a4846f9fea44915cda3dfaea49eb208d018152101aa1bbce81ee33781ed955a",
@@ -11,9 +11,8 @@
   "assets/inter-license.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
   "assets/inter.woff2": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90",
   "assets/logo.png": "64a86bf39a5205ec6de31f41837d9562d5a6c30e6fd6280dd067851bdc043471",
-  "assets/menu.png": "780050d0629f3335acea32adde41509894eb18ae97da1b6f6663e39b202c7f53",
   "assets/thankyou.js": "19e807fe1a2d87227e0995e4983a031de1b7482ca8c1183db9e660b04beae2eb",
-  "includes/class-amarcheckout-admin.php": "24048962cef07188920af121e496fdef207bb93d56107dd8357e1af3d47f7117",
+  "includes/class-amarcheckout-admin.php": "209c765cc59167179f0417c69befe9ec05096f99f1d0557c0fe34dfb96724c16",
   "includes/class-amarcheckout-checkout.php": "9a8ab4826f0022c2e206e0273bbb78d57fbd968cd79fc1ead627fdbff133677a",
   "includes/class-amarcheckout-elementor.php": "17e157bccae3d23060aef9f8b23cbac8ca5847b89187ac8685a13c39a3721f35",
   "includes/class-amarcheckout-flow.php": "1fdee31cc6af418cfd87638e588b5f82c20dc046be51c6ac27a0415439ee3df8",
@@ -30,7 +29,7 @@
   "includes/index.php": "bfca0de9c65a870d7acb3a36c86498a338e5beaa101e686ada6e3a21b67b7552",
   "includes/step-template.php": "5814e915dd53c1cfe46acf5f8fdcda9a5fa6bb2a8f7f463e94cda1c96e624ef7",
   "index.php": "bfca0de9c65a870d7acb3a36c86498a338e5beaa101e686ada6e3a21b67b7552",
-  "readme.txt": "eb95475a39ce05d36475f5fcac8eba7447c12a3309465f92d15ad5b36579e1fe",
+  "readme.txt": "f0d8b7b7b6f28fa577a22a65e469fdf9233387a2c0598326f0615a304f8ad510",
   "uninstall.php": "ff9a49d1749419a5b4863ba79c5c58c90af37b31697319dc15d2381d6a6b0cdc"
  }
 }

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AmarCheckout
  * Description: One-page order forms for WooCommerce landing pages, with package offers, delivery charges, order bump, upsell and incomplete-order capture.
- * Version: 1.19.2
+ * Version: 1.19.3
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -13,7 +13,7 @@
  */
 defined( 'ABSPATH' ) || exit;
 
-define( 'AMARCHECKOUT_VERSION', '1.19.2' );
+define( 'AMARCHECKOUT_VERSION', '1.19.3' );
 define( 'AMARCHECKOUT_FILE', __FILE__ );
 define( 'AMARCHECKOUT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AMARCHECKOUT_URL', plugin_dir_url( __FILE__ ) );

@@ -4,6 +4,11 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.19.3] - 2026-12-26
+
+### Changed
+- The WordPress menu shows the logo in one colour, matching the other menu icons in every admin colour scheme.
+
 ## [1.19.2] - 2026-12-26
 
 ### Changed
@@ -73,7 +78,8 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 ### Added
 - First public release, with automatic updates from GitHub Releases.
 
-[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.19.2...HEAD
+[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.19.3...HEAD
+[1.19.3]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.3
 [1.19.2]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.2
 [1.19.1]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.1
 [1.19.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.0

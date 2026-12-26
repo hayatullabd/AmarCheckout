@@ -12,11 +12,6 @@ class AmarCheckout_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ), 20 );
 		add_action( 'in_admin_header', array( __CLASS__, 'quiet' ), 1000 );
-		add_action( 'admin_head', function () { // The menu is on every admin page, our stylesheet is not.
-			if ( current_user_can( self::CAP ) ) {
-				echo '<style>#adminmenu .toplevel_page_amarcheckout .wp-menu-image img{width:28px;height:20px;padding:7px 0 0;opacity:1}</style>';
-			}
-		} );
 		add_action( 'wp_ajax_amarco_save', array( __CLASS__, 'ajax_save' ) );
 		add_action( 'wp_ajax_amarco_status', array( __CLASS__, 'ajax_status' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( AMARCHECKOUT_FILE ), function ( $l ) {
@@ -39,7 +34,7 @@ class AmarCheckout_Admin {
 	public static function menu() {
 		$n     = current_user_can( self::CAP ) ? AmarCheckout_Leads::open_count() : 0;
 		$badge = $n ? ' <span class="awaiting-mod">' . $n . '</span>' : '';
-		add_menu_page( 'AmarCheckout', 'AmarCheckout', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ), AMARCHECKOUT_URL . 'assets/menu.png', 56 );
+		add_menu_page( 'AmarCheckout', 'AmarCheckout', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ), self::menu_icon(), 56 );
 		add_submenu_page( 'amarcheckout', 'AmarCheckout', 'Dashboard', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ) );
 		add_submenu_page( 'amarcheckout', 'Flows', 'Flows', self::CAP, 'amarcheckout-flows', array( __CLASS__, 'page' ) );
 		add_submenu_page( 'amarcheckout', 'Analytics', 'Analytics', self::CAP, 'amarcheckout-analytics', array( __CLASS__, 'page' ) );
@@ -69,6 +64,11 @@ class AmarCheckout_Admin {
 	}
 
 	/* ---------- small building blocks ---------- */
+
+	/** The logo in one colour. WordPress paints an SVG given like this in the colours of its own menu icons. */
+	private static function menu_icon() {
+		return 'data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path fill="#a7aaad" fill-rule="evenodd" d="M11.20 2.00L11.10 1.88L10.85 1.68L10.57 1.53L10.42 1.47L10.11 1.41L9.25 1.40L8.95 1.43L8.52 1.58L8.14 1.84L7.94 2.07L7.79 2.34L3.31 12.22L4.23 11.50L4.95 11.01L5.69 10.56L6.51 10.09L8.17 9.24L9.66 5.96L10.76 8.10L13.74 6.90L11.37 2.27ZM1.51 16.42L2.10 15.89L2.73 15.38L3.37 14.89L4.75 13.98L5.47 13.55L6.99 12.71L12.03 10.12L13.86 9.13L14.80 8.60L16.72 7.44L17.70 6.80L18.69 6.13L19.70 5.40L13.57 7.77L10.43 9.05L8.56 9.89L7.69 10.32L6.86 10.75L6.08 11.19L5.34 11.65L4.65 12.12L4.00 12.61L3.40 13.13L2.84 13.67L2.32 14.24L1.85 14.84L1.42 15.47L1.04 16.14L0.70 16.85L0.40 17.60L0.94 16.99ZM14.99 9.35L12.18 10.88L16.13 18.60L19.72 18.60Z"/></svg>' ); // phpcs:ignore
+	}
 
 	public static function icon( $name ) {
 		$p = array(
