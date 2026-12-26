@@ -39,6 +39,7 @@ AmarCheckout puts the whole WooCommerce checkout on your landing page: choose a 
 - **Design** with Elementor widgets or a shortcode, plus colours and sizes in the flow
 - **Tracking**: Meta Pixel and Google tag, or your existing tracking plugin
 - **Many sites**: export and import flows, and update every site from one release
+- **Moving from CartFlows**: import a CartFlows export file with its page design, then choose the products
 
 <details>
 <summary>More screenshots</summary>

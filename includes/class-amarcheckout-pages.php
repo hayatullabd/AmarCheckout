@@ -190,6 +190,9 @@ class AmarCheckout_Pages {
 			if ( ! empty( $s['design'] ) && is_array( $s['design'] ) ) {
 				$tpl = sanitize_key( $s['template'] ?? '' );
 				self::set_design( $page, in_array( $tpl, array( 'elementor_canvas', 'elementor_header_footer' ), true ) ? $tpl : 'default', self::repoint( $s['design'], $flow_id ) );
+				if ( ! empty( $s['page'] ) && is_array( $s['page'] ) ) {
+					update_post_meta( $page, '_elementor_page_settings', wp_slash( $s['page'] ) );
+				}
 			}
 		}
 	}

@@ -372,6 +372,10 @@ class AmarCheckout_Admin {
 					$m = absint( $_GET['imported'] ) - 1; // phpcs:ignore
 					echo '<div class="ac-note">Flow imported. ' . ( $m > 0 ? '<b>' . (int) $m . ' product(s) were not found on this site.</b> Select them below. ' : '' ) . 'Check prices and delivery charges, then choose Published at the top.</div>';
 				}
+				$notes = get_transient( 'amarco_note_' . $post->ID );
+				if ( is_array( $notes ) && ! $live ) { // Stays until the flow is published.
+					echo '<div class="ac-note ac-import"><b>Imported from CartFlows.</b><ul><li>' . implode( '</li><li>', array_map( 'wp_kses_post', $notes ) ) . '</li><li>Check the delivery charges and the checkout page, then choose Published at the top.</li></ul></div>';
+				}
 				foreach ( array_keys( $all ) as $k ) {
 					echo '<div class="ac-panel" data-panel="' . esc_attr( $k ) . '" hidden>';
 					call_user_func( array( __CLASS__, 'panel_' . $k ) );
@@ -832,6 +836,7 @@ class AmarCheckout_Admin {
 		$id = absint( $_POST['id'] ?? 0 ); // phpcs:ignore
 		self::check( $id );
 		wp_update_post( array( 'ID' => $id, 'post_status' => empty( $_POST['live'] ) ? 'draft' : 'publish' ) ); // phpcs:ignore
+		empty( $_POST['live'] ) || delete_transient( 'amarco_note_' . $id ); // phpcs:ignore
 		wp_send_json_success();
 	}
 
@@ -842,7 +847,7 @@ class AmarCheckout_Admin {
 		self::title( 'Import a flow' );
 		echo '<section class="ac-card"><div class="ac-body"><form method="post" enctype="multipart/form-data" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="amarco_import">';
 		wp_nonce_field( 'amarco_import' );
-		echo '<div class="ac-f"><label for="ac-file">Export file from another site</label><input type="file" id="ac-file" name="flow_file" accept=".json" required><small>On the other site: Flows, open the menu beside the flow, then Export. Products are matched by SKU, then by exact name.</small></div><div class="ac-f"><button class="ac-btn ac-pri">Import</button></div></form></div></section></div>';
+		echo '<div class="ac-f"><label for="ac-file">Export file of AmarCheckout or CartFlows</label><input type="file" id="ac-file" name="flow_file" accept=".json" required><small><b>AmarCheckout:</b> on the other site open Flows, the menu beside the flow, then Export. Products are matched by SKU, then by exact name.<br><b>CartFlows:</b> open Flows (Funnels in newer versions), the menu beside it, then Export. The page design, pictures, fields and colours come along, and our order form takes the place of theirs. Its file holds no products, so you choose those afterwards.</small></div><div class="ac-f"><button class="ac-btn ac-pri">Import</button></div></form></div></section></div>';
 	}
 
 	/** One incomplete order: complete it on the phone, then make the WooCommerce order. */
