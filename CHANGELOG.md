@@ -4,6 +4,11 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.19.2] - 2026-12-26
+
+### Changed
+- New logo in the WordPress menu, the plugin header and the update list.
+
 ## [1.19.1] - 2026-12-26
 
 ### Changed
@@ -68,7 +73,8 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 ### Added
 - First public release, with automatic updates from GitHub Releases.
 
-[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.19.1...HEAD
+[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.19.2...HEAD
+[1.19.2]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.2
 [1.19.1]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.1
 [1.19.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.0
 [1.18.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.18.0

@@ -154,7 +154,7 @@ class AmarCheckout_Updates {
 	/* ---------- WordPress updates ---------- */
 
 	private static function item( $info ) {
-		return array( 'id' => 'amarcheckout.update', 'slug' => 'amarcheckout', 'plugin' => self::file(), 'version' => $info['version'], 'new_version' => $info['version'], 'url' => 'https://github.com/' . self::get( 'repo' ) . '/releases', 'package' => $info['package'] );
+		return array( 'id' => 'amarcheckout.update', 'slug' => 'amarcheckout', 'plugin' => self::file(), 'version' => $info['version'], 'new_version' => $info['version'], 'url' => 'https://github.com/' . self::get( 'repo' ) . '/releases', 'package' => $info['package'], 'icons' => array( '1x' => AMARCHECKOUT_URL . 'assets/icon.png', '2x' => AMARCHECKOUT_URL . 'assets/icon.png' ) );
 	}
 
 	public static function offer( $update, $data, $file ) {

@@ -12,6 +12,11 @@ class AmarCheckout_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ), 20 );
 		add_action( 'in_admin_header', array( __CLASS__, 'quiet' ), 1000 );
+		add_action( 'admin_head', function () { // The menu is on every admin page, our stylesheet is not.
+			if ( current_user_can( self::CAP ) ) {
+				echo '<style>#adminmenu .toplevel_page_amarcheckout .wp-menu-image img{width:28px;height:20px;padding:7px 0 0;opacity:1}</style>';
+			}
+		} );
 		add_action( 'wp_ajax_amarco_save', array( __CLASS__, 'ajax_save' ) );
 		add_action( 'wp_ajax_amarco_status', array( __CLASS__, 'ajax_status' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( AMARCHECKOUT_FILE ), function ( $l ) {
@@ -34,7 +39,7 @@ class AmarCheckout_Admin {
 	public static function menu() {
 		$n     = current_user_can( self::CAP ) ? AmarCheckout_Leads::open_count() : 0;
 		$badge = $n ? ' <span class="awaiting-mod">' . $n . '</span>' : '';
-		add_menu_page( 'AmarCheckout', 'AmarCheckout', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ), 'dashicons-cart', 56 );
+		add_menu_page( 'AmarCheckout', 'AmarCheckout', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ), AMARCHECKOUT_URL . 'assets/menu.png', 56 );
 		add_submenu_page( 'amarcheckout', 'AmarCheckout', 'Dashboard', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ) );
 		add_submenu_page( 'amarcheckout', 'Flows', 'Flows', self::CAP, 'amarcheckout-flows', array( __CLASS__, 'page' ) );
 		add_submenu_page( 'amarcheckout', 'Analytics', 'Analytics', self::CAP, 'amarcheckout-analytics', array( __CLASS__, 'page' ) );
@@ -204,7 +209,7 @@ class AmarCheckout_Admin {
 		$on     = $edit || 'amarcheckout-import' === $screen ? 'amarcheckout-flows' : $screen;
 		$n      = AmarCheckout_Leads::open_count();
 		echo '<div class="ac"><h1 class="screen-reader-text">AmarCheckout</h1><div class="wp-header-end"></div>';
-		echo '<header class="ac-top"><a class="ac-logo" href="' . esc_url( admin_url( 'admin.php?page=amarcheckout' ) ) . '">' . self::icon( 'cart' ) . '<span>AmarCheckout</span></a><nav aria-label="AmarCheckout">'; // phpcs:ignore
+		echo '<header class="ac-top"><a class="ac-logo" href="' . esc_url( admin_url( 'admin.php?page=amarcheckout' ) ) . '">' . '<img src="' . esc_url( AMARCHECKOUT_URL . 'assets/logo.png' ) . '" alt="" width="45" height="32"><span>AmarCheckout</span></a><nav aria-label="AmarCheckout">'; // phpcs:ignore
 		$menu = array( 'amarcheckout' => 'Dashboard', 'amarcheckout-flows' => 'Flows', 'amarcheckout-analytics' => 'Analytics', 'amarcheckout-leads' => 'Incomplete orders' ) + ( current_user_can( 'manage_options' ) ? array( 'amarcheckout-settings' => 'Settings' ) : array() );
 		foreach ( $menu as $p => $l ) {
 			echo '<a href="' . esc_url( admin_url( 'admin.php?page=' . $p ) ) . '"' . ( $p === $on ? ' aria-current="page"' : '' ) . '>' . str_replace( ' orders', '<i> orders</i>', esc_html( $l ) ) . ( 'amarcheckout-leads' === $p && $n ? '<em>' . (int) $n . '</em>' : '' ) . '</a>';
