@@ -14,6 +14,11 @@ class AmarCheckout_Pages {
 		add_filter( 'template_include', array( __CLASS__, 'template' ), 100 );
 		add_filter( 'wp_unique_post_slug', array( __CLASS__, 'no_number_slug' ), 10, 4 );
 		add_action( 'admin_post_amarco_page', array( __CLASS__, 'open' ) );
+		add_filter( 'wp_dropdown_pages', array( __CLASS__, 'home_list' ), 20, 2 );
+		add_action( 'pre_get_posts', array( __CLASS__, 'home_query' ), 99 );
+		add_filter( 'post_type_link', array( __CLASS__, 'home_link' ), 10, 4 );
+		add_action( 'wp_trash_post', array( __CLASS__, 'home_gone' ) );
+		add_action( 'before_delete_post', array( __CLASS__, 'home_gone' ) );
 		add_action( 'admin_post_amarco_adopt', array( __CLASS__, 'adopt_action' ) );
 	}
 
@@ -56,6 +61,59 @@ class AmarCheckout_Pages {
 			return AMARCHECKOUT_DIR . 'includes/step-template.php';
 		}
 		return $file;
+	}
+
+	/* ---------- a flow as the homepage ---------- */
+
+	/** ID of the step that is the homepage, or 0. */
+	public static function home() {
+		$id = 'page' === get_option( 'show_on_front' ) ? (int) get_option( 'page_on_front' ) : 0;
+		return $id && self::TYPE === get_post_type( $id ) ? $id : 0;
+	}
+
+	/** Adds the live flows to the Homepage list in Settings > Reading and in the Customizer. */
+	public static function home_list( $html, $args ) {
+		if ( ! in_array( $args['name'] ?? '', array( 'page_on_front', '_customize-dropdown-pages-page_on_front' ), true ) || false === strpos( $html, '</select>' ) ) {
+			return $html;
+		}
+		$now   = (int) ( $args['selected'] ?? 0 );
+		$flows = get_posts( array( 'post_type' => 'amarco', 'post_status' => 'publish', 'numberposts' => 200, 'orderby' => 'title', 'order' => 'ASC' ) );
+		self::prime( $flows );
+		$list = array();
+		foreach ( $flows as $f ) {
+			$p = self::get( $f->ID, 'checkout' );
+			if ( $p && self::TYPE === $p->post_type && 'publish' === $p->post_status ) { // Ordinary pages are in the list already.
+				$list[ $p->ID ] = '' !== $f->post_title ? $f->post_title : '#' . $f->ID;
+			}
+		}
+		if ( $now && ! isset( $list[ $now ] ) && self::TYPE === get_post_type( $now ) ) {
+			$list[ $now ] = get_the_title( $now ) . ' (not live)'; // Otherwise the next save would quietly change the homepage.
+		}
+		$out = '';
+		foreach ( $list as $id => $title ) {
+			$out .= '<option value="' . (int) $id . '"' . selected( $now, $id, false ) . '>' . esc_html( $title ) . '</option>';
+		}
+		return $out ? str_replace( '</select>', '<optgroup label="AmarCheckout">' . $out . '</optgroup></select>', $html ) : $html;
+	}
+
+	/** WordPress only looks for ordinary pages when it opens the homepage. */
+	public static function home_query( $q ) {
+		if ( ! is_admin() && $q->is_main_query() && $q->get( 'page_id' ) && (int) $q->get( 'page_id' ) === self::home() ) {
+			$q->set( 'post_type', array( 'page', self::TYPE ) );
+		}
+	}
+
+	/** The homepage has the site address, like any page there. The slug editor still needs the real pattern. */
+	public static function home_link( $url, $post, $leavename = false, $sample = false ) {
+		return self::TYPE === $post->post_type && ! $leavename && ! $sample && self::home() === $post->ID ? home_url( '/' ) : $url;
+	}
+
+	/** As WordPress does for its own pages: a deleted homepage must not leave the site on a 404. */
+	public static function home_gone( $id ) {
+		if ( self::home() === (int) $id ) {
+			update_option( 'show_on_front', 'posts' );
+			update_option( 'page_on_front', 0 );
+		}
 	}
 
 	public static function has_elementor() {

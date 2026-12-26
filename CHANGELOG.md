@@ -4,9 +4,10 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
-## [1.23.0] - 2026-12-26
+## [1.24.0] - 2026-12-26
 
 ### Added
+- Live flows are in the Homepage list of Settings > Reading and of the Customizer. A flow chosen there opens at the site address.
 - Export several flows, or all of them, into one file. Tick the flows in the list, or press Export all.
 - Import several files at once, each with one or many flows, from AmarCheckout and CartFlows together.
 - The import says how many products were not found and which files were refused, and warns before sending a file that the server would not accept.
@@ -98,8 +99,8 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 ### Added
 - First public release, with automatic updates from GitHub Releases.
 
-[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.23.0...HEAD
-[1.23.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.23.0
+[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.24.0...HEAD
+[1.24.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.24.0
 [1.21.1]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.21.1
 [1.19.3]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.3
 [1.19.2]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.2

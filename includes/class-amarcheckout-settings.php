@@ -87,7 +87,7 @@ class AmarCheckout_Settings {
 	/* ---------- storefront output, only on steps ---------- */
 
 	public static function robots( $r ) {
-		if ( is_singular( AmarCheckout_Pages::TYPE ) && ( self::get( 'noindex' ) || 'thankyou' === get_post_meta( get_the_ID(), '_amarco_kind', true ) ) ) {
+		if ( is_singular( AmarCheckout_Pages::TYPE ) && ( ( self::get( 'noindex' ) && ! is_front_page() ) || 'thankyou' === get_post_meta( get_the_ID(), '_amarco_kind', true ) ) ) {
 			$r['noindex'] = true;
 		}
 		return $r;
