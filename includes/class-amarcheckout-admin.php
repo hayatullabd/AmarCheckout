@@ -34,7 +34,7 @@ class AmarCheckout_Admin {
 	public static function menu() {
 		$n     = current_user_can( self::CAP ) ? AmarCheckout_Leads::open_count() : 0;
 		$badge = $n ? ' <span class="awaiting-mod">' . $n . '</span>' : '';
-		add_menu_page( 'AmarCheckout', 'AmarCheckout', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ), self::menu_icon(), 56 );
+		add_menu_page( 'AmarCheckout', 'AmarCheckout', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ), self::menu_icon(), 2.1 ); // Right below the WordPress Dashboard, which is 2.
 		add_submenu_page( 'amarcheckout', 'AmarCheckout', 'Dashboard', self::CAP, 'amarcheckout', array( __CLASS__, 'page' ) );
 		add_submenu_page( 'amarcheckout', 'Flows', 'Flows', self::CAP, 'amarcheckout-flows', array( __CLASS__, 'page' ) );
 		add_submenu_page( 'amarcheckout', 'Analytics', 'Analytics', self::CAP, 'amarcheckout-analytics', array( __CLASS__, 'page' ) );
