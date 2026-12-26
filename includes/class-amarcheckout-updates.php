@@ -4,6 +4,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Updates from GitHub Releases. Every site looks at the same repository, so one release updates them all.
  * A release needs a tag such as v1.13.0 and the file amarcheckout.zip.
+ * A new release starts as a pre-release: only sites marked as test site install it. After approval it is the "latest" one for all.
  */
 class AmarCheckout_Updates {
 
@@ -26,7 +27,7 @@ class AmarCheckout_Updates {
 	}
 
 	public static function get( $k = '' ) {
-		$o = array_merge( array( 'repo' => self::REPO, 'token' => '', 'auto' => 1, 'skip' => '', 'latest' => '', 'checked' => 0 ), (array) get_option( self::OPT, array() ) );
+		$o = array_merge( array( 'repo' => self::REPO, 'token' => '', 'auto' => 1, 'skip' => '', 'latest' => '', 'checked' => 0, 'early' => 0, 'stable' => '' ), (array) get_option( self::OPT, array() ) );
 		return $k ? $o[ $k ] : $o;
 	}
 
@@ -72,8 +73,16 @@ class AmarCheckout_Updates {
 		if ( ! $o['repo'] ) {
 			return new WP_Error( 'off', 'No GitHub repository is set.' );
 		}
-		$r = $o['token'] ? self::from_api( $o ) : self::from_page( $o['repo'] );
-		self::note( array( 'checked' => time(), 'latest' => is_wp_error( $r ) ? '' : $r['version'] ) );
+		$r      = $o['token'] ? self::from_api( $o ) : self::from_page( $o['repo'] );
+		$stable = is_wp_error( $r ) ? '' : $r['version'];
+		if ( $o['early'] ) {
+			$e = $o['token'] ? self::early_api( $o ) : self::early_page( $o['repo'] );
+			// Without an answer the site simply stays with what every other site gets.
+			if ( $e && ( '' === $stable ? ! in_array( $r->get_error_code(), array( 'net', 'repo', 'api' ), true ) : version_compare( $e['version'], $stable, '>' ) ) ) {
+				$r = $e;
+			}
+		}
+		self::note( array( 'checked' => time(), 'latest' => is_wp_error( $r ) ? '' : $r['version'], 'stable' => $stable ) );
 		return $r;
 	}
 
@@ -104,6 +113,50 @@ class AmarCheckout_Updates {
 			$url = $to;
 		}
 		return new WP_Error( 'none', 'The repository has no release yet.' );
+	}
+
+	/** Newest release that may still wait for approval, for a test site. The feed needs no token and has no API limit. */
+	private static function early_page( $repo ) {
+		$url = "https://github.com/$repo/releases.atom";
+		for ( $i = 0; $i < 3; $i++ ) {
+			$r = wp_safe_remote_get( $url, array( 'timeout' => 20, 'redirection' => 0 ) );
+			if ( is_wp_error( $r ) ) {
+				return null;
+			}
+			if ( 200 === wp_remote_retrieve_response_code( $r ) ) {
+				break;
+			}
+			$url = (string) wp_remote_retrieve_header( $r, 'location' );
+			if ( ! preg_match( '#^https://github\.com/[\w.-]+/[\w.-]+/releases\.atom$#', $url ) ) {
+				return null; // Not a renamed repository.
+			}
+		}
+		$best = null;
+		// Only the link of an entry counts, never a link inside the notes.
+		preg_match_all( '#<link rel="alternate"[^<>]* href="https://github\.com/([\w.-]+/[\w.-]+)/releases/tag/([^"/?]+)"#', (string) wp_remote_retrieve_body( $r ), $all, PREG_SET_ORDER );
+		foreach ( $all as $m ) {
+			$tag = rawurldecode( $m[2] );
+			$v   = self::version( $tag );
+			if ( $v && ( ! $best || version_compare( $v, $best['version'], '>' ) ) ) {
+				$best = array( 'version' => $v, 'package' => 'https://github.com/' . $m[1] . '/releases/download/' . rawurlencode( $tag ) . '/' . self::ZIP );
+			}
+		}
+		return $best;
+	}
+
+	private static function early_api( $o ) {
+		$r    = wp_safe_remote_get( 'https://api.github.com/repos/' . $o['repo'] . '/releases?per_page=20', array( 'timeout' => 20, 'redirection' => 0, 'headers' => self::headers( 'application/vnd.github+json' ) ) );
+		$all  = 200 === wp_remote_retrieve_response_code( $r ) ? json_decode( wp_remote_retrieve_body( $r ), true ) : null;
+		$best = null;
+		foreach ( is_array( $all ) ? $all : array() as $b ) {
+			$v = empty( $b['draft'] ) ? self::version( (string) ( $b['tag_name'] ?? '' ) ) : '';
+			foreach ( $v ? (array) ( $b['assets'] ?? array() ) : array() as $a ) {
+				if ( self::ZIP === ( $a['name'] ?? '' ) && ( ! $best || version_compare( $v, $best['version'], '>' ) ) ) {
+					$best = array( 'version' => $v, 'package' => 'https://api.github.com/repos/' . $o['repo'] . '/releases/assets/' . (int) $a['id'] );
+				}
+			}
+		}
+		return $best;
 	}
 
 	/** Private repository. */
@@ -295,6 +348,7 @@ class AmarCheckout_Updates {
 		$o['token'] = empty( $in['notoken'] ) ? ( $token ? $token : $o['token'] ) : '';
 		$o['repo']  = $repo;
 		$o['auto']  = empty( $in['auto'] ) ? 0 : 1;
+		$o['early'] = empty( $in['early'] ) ? 0 : 1;
 		self::note( $o );
 		self::schedule();
 		if ( ! $repo ) {
@@ -330,10 +384,14 @@ class AmarCheckout_Updates {
 		$g = AmarCheckout_Guard::state();
 		echo '<li><span>Plugin files<small>' . esc_html( $g ? 'Checked ' . human_time_diff( $g['time'] ) . ' ago. Looked at every day for changes by malware.' : 'Not checked yet' ) . '</small></span><b>' . esc_html( $g ? ( $g['bad'] ? count( $g['bad'] ) . ' changed' : 'Original' ) : '-' ) . '</b></li></ul>';
 		echo '<a class="ac-btn" href="' . esc_url( self::action() ) . '">' . ( $new ? 'Update now' : 'Check now' ) . '</a></div>';
+		if ( $o['early'] && $o['stable'] && version_compare( AMARCHECKOUT_VERSION, $o['stable'], '>' ) ) {
+			echo '<div class="ac-note"><b>Version ' . esc_html( AMARCHECKOUT_VERSION ) . ' runs only on your test sites.</b> The others still get ' . esc_html( $o['stable'] ) . '. Place a test order here. When all is well, press Run workflow on GitHub to send it to every site.<br><a class="ac-btn" style="margin-top:10px" target="_blank" rel="noopener" href="' . esc_url( 'https://github.com/' . $o['repo'] . '/actions/workflows/approve.yml' ) . '">Approve on GitHub</a></div>';
+		}
 		if ( $o['skip'] && $o['skip'] === $o['latest'] && $new ) {
 			echo '<div class="ac-note">Version ' . esc_html( $o['skip'] ) . ' did not work on this site, so it is not installed automatically. The next version will be.</div>';
 		}
 		echo '<div class="ac-f ac-f-switch"><label class="ac-switch"><input type="checkbox" name="set[auto]" value="1" ' . checked( $o['auto'], 1, false ) . '><i></i><span>Install new versions automatically</span></label><small>Looks every hour. Off: the new version shows on the Plugins page and you press Update there.</small></div>';
+		echo '<div class="ac-f ac-f-switch"><label class="ac-switch"><input type="checkbox" name="set[early]" value="1" ' . checked( $o['early'], 1, false ) . '><i></i><span>This is my test site</span></label><small>It gets every new version first. Your other sites get it only after you approve it on GitHub. Turn this on for one or two sites, not for all.</small></div>';
 		echo '<div class="ac-f"><label for="ac-repo">GitHub repository</label><input type="text" id="ac-repo" name="set[repo]" value="' . esc_attr( $o['repo'] ) . '" placeholder="' . esc_attr( self::REPO ) . '" spellcheck="false" autocomplete="off"><small>Only use your own repository: its releases are installed on this site.</small></div>';
 		echo '<div class="ac-f"><label for="ac-token">Token, only for a private repository</label><input type="password" id="ac-token" name="set[token]" value="" placeholder="' . ( $o['token'] ? 'A token is saved. Type a new one to replace it.' : 'Leave empty for a public repository' ) . '" autocomplete="new-password"><small>In GitHub make a fine-grained token for this repository only, with Contents: Read-only.</small></div>';
 		if ( $o['token'] ) {

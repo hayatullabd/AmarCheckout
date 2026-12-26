@@ -31,7 +31,7 @@ class AmarCheckout_Settings {
 		return array(
 			'Flow Settings' => array( 'general' => array( 'General', 'gear', 'Defaults for every flow and step.' ), 'permalink' => array( 'Permalink', 'link', 'Choose how the links of your steps look.' ), 'roles' => array( 'User Role Manager', 'user', 'Choose who can open AmarCheckout.' ) ),
 			'Integrations'  => array( 'pixels' => array( 'Integrations', 'chart', 'Connect tracking to every step.' ) ),
-			'Utilities'     => array( 'scripts' => array( 'Global CSS & Scripts', 'code', 'Added to every step of every flow.' ), 'updates' => array( 'Updates', 'import', 'Make one release on GitHub and every site gets it.' ), 'advanced' => array( 'Advanced', 'grid', '' ) ),
+			'Utilities'     => array( 'scripts' => array( 'Global CSS & Scripts', 'code', 'Added to every step of every flow.' ), 'updates' => array( 'Updates', 'import', 'A new version goes to your test site first, and to all other sites after you approve it.' ), 'advanced' => array( 'Advanced', 'grid', '' ) ),
 		);
 	}
 

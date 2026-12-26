@@ -1,5 +1,5 @@
 # Publishes a release when the version in amarcheckout.php is new.
-# Every site with AmarCheckout installs a published release within about an hour.
+# It starts as a pre-release, which only test sites install. approve.yml sends it to every site.
 name: Release
 
 on:
@@ -75,4 +75,4 @@ jobs:
 
       - name: Publish
         if: steps.v.outputs.new == 'yes'
-        run: gh release create "v${{ steps.v.outputs.version }}" /tmp/out/amarcheckout.zip --target "$GITHUB_SHA" --title "AmarCheckout ${{ steps.v.outputs.version }}" --notes-file /tmp/notes.md --latest
+        run: gh release create "v${{ steps.v.outputs.version }}" /tmp/out/amarcheckout.zip --target "$GITHUB_SHA" --title "AmarCheckout ${{ steps.v.outputs.version }}" --notes-file /tmp/notes.md --prerelease

@@ -85,7 +85,7 @@ Link any button on that page to `#order` to scroll to the form.
 
 ## Updates
 
-Sites look for a new release every hour and install it automatically. You can turn this off under **AmarCheckout > Settings > Updates** and update from the Plugins page instead. If you maintain your own fork, enter its name there.
+Sites look for a new release every hour and install it automatically. A new version goes to your test sites first, and to all others after you [approve it](docs/RELEASING.md). You can turn this off under **AmarCheckout > Settings > Updates** and update from the Plugins page instead. If you maintain your own fork, enter its name there.
 
 ## Privacy
 
