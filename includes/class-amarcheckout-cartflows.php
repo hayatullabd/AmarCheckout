@@ -54,7 +54,7 @@ class AmarCheckout_Cartflows {
 	}
 
 	/** Replaces the widgets of CartFlows with ours. $seen collects what was found. */
-	private static function widgets( $els, &$seen ) {
+	private static function widgets( $els, &$seen, $title = false ) {
 		$els = array_values( array_filter( $els, 'is_array' ) );
 		foreach ( $els as $i => $e ) {
 			$type = $e['widgetType'] ?? '';
@@ -74,7 +74,7 @@ class AmarCheckout_Cartflows {
 			} elseif ( 'order-details-form' === $type || ( 'shortcode' === $type && false !== strpos( $old, '[cartflows_order_details' ) ) ) {
 				$seen['order']           = $set;
 				$els[ $i ]['widgetType'] = 'amarco_thankyou';
-				$els[ $i ]['settings']   = $new;
+				$els[ $i ]['settings']   = $new + ( $title ? array( 'h_tick' => 'none', 'h_title' => 'none', 'h_text' => 'none' ) : array() );
 			} elseif ( 'next-step-button' === $type ) {
 				$t = '';
 				foreach ( array( 'next_step_text', 'button_text', 'text', 'title' ) as $k ) {
@@ -82,8 +82,6 @@ class AmarCheckout_Cartflows {
 				}
 				$els[ $i ]['widgetType'] = 'amarco_button';
 				$els[ $i ]['settings']   = $new + array( 't_text' => '' !== $t ? $t : 'অর্ডার করুন' );
-			} elseif ( 'widget' === ( $e['elType'] ?? '' ) && ! in_array( $type, array( 'icon', 'heading', 'divider', 'spacer' ), true ) ) {
-				$seen['more'] = 1;
 			}
 			// Links that went to the next step go to the form on this page.
 			$url = $set['link']['url'] ?? '';
@@ -91,7 +89,7 @@ class AmarCheckout_Cartflows {
 				$els[ $i ]['settings']['link']['url'] = '#order';
 			}
 			if ( ! empty( $e['elements'] ) && is_array( $e['elements'] ) ) {
-				$els[ $i ]['elements'] = self::widgets( $e['elements'], $seen );
+				$els[ $i ]['elements'] = self::widgets( $e['elements'], $seen, $title );
 			}
 		}
 		return $els;
@@ -110,7 +108,10 @@ class AmarCheckout_Cartflows {
 		$design = array();
 		$body   = '';
 		foreach ( $steps as $s ) {
-			$design = array_merge( $design, self::widgets( self::design( $s ), $seen ) );
+			$els    = self::design( $s );
+			// A page with its own title above the order details and message does not need ours as well.
+			$title  = false !== strpos( (string) wp_json_encode( $els ), '"widgetType":"heading"' );
+			$design = array_merge( $design, self::widgets( $els, $seen, $title ) );
 			$body  .= is_string( $s['post_content'] ?? null ) ? $s['post_content'] . "\n" : '';
 		}
 		$out = array( 'title' => $last['title'] ?? '', 'slug' => $last['title'] ?? '' );
@@ -323,11 +324,7 @@ class AmarCheckout_Cartflows {
 		$end = $by['thankyou'][0] ?? null;
 		if ( $end ) {
 			$got  = array();
-			$page = self::step( array( $end ), 'amarco_thankyou', '[amarcheckout_thankyou]', $got );
-			// A tick, a title and the order details is what our own thank you page already shows, in Bangla.
-			if ( ! empty( $got['more'] ) ) {
-				$steps['thankyou'] = $page;
-			}
+			$steps['thankyou'] = self::step( array( $end ), 'amarco_thankyou', '[amarcheckout_thankyou]', $got );
 			if ( self::yes( $end, 'wcf-show-tq-redirect-section' ) && '' !== self::text( $end, 'wcf-tq-redirect-link' ) ) {
 				$flow['ty_redirect'] = 1;
 				$flow['thanks_url']  = self::text( $end, 'wcf-tq-redirect-link' );

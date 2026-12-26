@@ -4,14 +4,14 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
-## [1.21.0] - 2026-12-26
+## [1.21.1] - 2026-12-26
 
 ### Added
 - Elementor widget "Order Button": goes to the form, can choose a package, and shows the price from the flow.
 - Elementor widget "Price Box": old price, new price and saving, always taken from the flow.
 - An AmarCheckout group in the Elementor panel.
 - Saving a flow or product clears the affected pages in common cache plugins.
-- Import of CartFlows export files: page design, pictures, fields, colours and checkout options. The CartFlows form is replaced by the AmarCheckout form.
+- Import of CartFlows export files: page design, pictures, fields, colours and checkout options. Every Elementor element stays as it was; only the order form and the order details of CartFlows are replaced by ours.
 
 ### Fixed
 - The admin header no longer runs off the screen on tablets.
@@ -90,8 +90,8 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 ### Added
 - First public release, with automatic updates from GitHub Releases.
 
-[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.21.0...HEAD
-[1.21.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.21.0
+[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.21.1...HEAD
+[1.21.1]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.21.1
 [1.19.3]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.3
 [1.19.2]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.2
 [1.19.1]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.1
