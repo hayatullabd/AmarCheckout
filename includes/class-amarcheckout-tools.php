@@ -89,12 +89,33 @@ class AmarCheckout_Tools {
 		return 1 === count( $ids ) ? (int) $ids[0] : 0; // Never guess between two products with the same name.
 	}
 
+	/** One flow, several (id=1,2,3) or all of them (id=all) in one file. */
 	public static function export() {
 		check_admin_referer( 'amarco_export' );
-		$post = get_post( absint( $_GET['id'] ?? 0 ) );
-		if ( ! current_user_can( AmarCheckout_Settings::CAP ) || ! $post || 'amarco' !== $post->post_type ) {
+		if ( ! current_user_can( AmarCheckout_Settings::CAP ) ) {
 			wp_die( 'Not allowed.' );
 		}
+		$raw = is_string( $_GET['id'] ?? '' ) ? sanitize_text_field( wp_unslash( $_GET['id'] ?? '' ) ) : '';
+		$ids = 'all' === $raw ? get_posts( array( 'post_type' => 'amarco', 'post_status' => array( 'publish', 'draft' ), 'numberposts' => 200, 'orderby' => 'ID', 'order' => 'ASC', 'fields' => 'ids' ) ) : array_slice( array_unique( array_filter( array_map( 'absint', explode( ',', $raw ) ) ) ), 0, 200 );
+		$out = array();
+		foreach ( $ids as $id ) {
+			$post = get_post( $id );
+			if ( $post && 'amarco' === $post->post_type ) {
+				$out[] = self::pack( $post );
+			}
+		}
+		if ( ! $out ) {
+			wp_die( 'No flow was found.', '', array( 'back_link' => true ) );
+		}
+		$one = 1 === count( $out );
+		nocache_headers();
+		header( 'Content-Type: application/json; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . ( $one ? 'amarcheckout-flow-' . reset( $ids ) : 'amarcheckout-' . count( $out ) . '-flows-' . wp_date( 'Y-m-d' ) ) . '.json"' );
+		echo wp_json_encode( $one ? $out[0] : array( 'amarcheckout' => 1, 'flows' => $out ), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE );
+		exit;
+	}
+
+	private static function pack( $post ) {
 		$flow = AmarCheckout_Flow::get( $post->ID );
 		unset( $flow['id'] );
 		foreach ( $flow['offers'] as $i => $o ) {
@@ -103,27 +124,68 @@ class AmarCheckout_Tools {
 		foreach ( array( 'bump_product', 'up_product' ) as $k ) {
 			$flow[ $k ] = self::product_ref( $flow[ $k ] );
 		}
-		nocache_headers();
-		header( 'Content-Type: application/json; charset=utf-8' );
-		header( 'Content-Disposition: attachment; filename="amarcheckout-flow-' . $post->ID . '.json"' );
-		echo wp_json_encode( array( 'amarcheckout' => 1, 'title' => $post->post_title, 'flow' => $flow, 'steps' => AmarCheckout_Pages::pack( $post->ID ) ), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE );
-		exit;
+		return array( 'amarcheckout' => 1, 'title' => $post->post_title, 'flow' => $flow, 'steps' => AmarCheckout_Pages::pack( $post->ID ) );
 	}
 
+	/** Products that the last import did not find here. */
+	private static $lost = 0;
+
+	/** The flows inside one of our own files. */
+	private static function ours( $data ) {
+		if ( ! is_array( $data ) || empty( $data['amarcheckout'] ) ) {
+			return array();
+		}
+		$list = isset( $data['flows'] ) && is_array( $data['flows'] ) ? $data['flows'] : array( $data );
+		return array_values( array_filter( $list, function ( $f ) { return is_array( $f ) && is_array( $f['flow'] ?? null ); } ) );
+	}
+
+	/** One or more files, each with one or many flows, of AmarCheckout or CartFlows. */
 	public static function import() {
 		check_admin_referer( 'amarco_import' );
 		if ( ! current_user_can( AmarCheckout_Settings::CAP ) ) {
 			wp_die( 'Not allowed.' );
 		}
-		$tmp  = $_FILES['flow_file']['tmp_name'] ?? ''; // phpcs:ignore
-		$data = $tmp && is_uploaded_file( $tmp ) && filesize( $tmp ) < 8 * MB_IN_BYTES ? json_decode( file_get_contents( $tmp ), true ) : null; // phpcs:ignore
-		$theirs = AmarCheckout_Cartflows::flows( $data );
-		if ( $theirs ) {
-			self::from_cartflows( $theirs );
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 300 ); // phpcs:ignore
 		}
-		if ( ! is_array( $data ) || empty( $data['amarcheckout'] ) || ! is_array( $data['flow'] ?? null ) ) {
-			wp_die( 'This is not an export file of AmarCheckout or CartFlows.', '', array( 'back_link' => true ) );
+		$files = $_FILES['flow_file'] ?? array(); // phpcs:ignore
+		$todo  = array();
+		$bad   = array();
+		foreach ( (array) ( $files['tmp_name'] ?? array() ) as $i => $tmp ) {
+			$name = sanitize_file_name( is_array( $files['name'] ) ? $files['name'][ $i ] : $files['name'] );
+			$data = is_string( $tmp ) && $tmp && is_uploaded_file( $tmp ) && filesize( $tmp ) < 32 * MB_IN_BYTES ? json_decode( file_get_contents( $tmp ), true ) : null; // phpcs:ignore
+			$cf   = AmarCheckout_Cartflows::flows( $data );
+			$own  = $cf ? array() : self::ours( $data );
+			$err  = (int) ( is_array( $files['error'] ) ? $files['error'][ $i ] : $files['error'] );
+			if ( ! $cf && ! $own ) {
+				$bad[] = $name . ( UPLOAD_ERR_INI_SIZE === $err ? ' (larger than the ' . size_format( wp_max_upload_size() ) . ' this server accepts)' : ' (not an export file)' );
+			}
+			foreach ( $cf as $one ) {
+				$todo[] = array( 'from_cartflows', $one );
+			}
+			foreach ( $own as $one ) {
+				$todo[] = array( 'from_ours', $one );
+			}
 		}
+		if ( ! $todo ) {
+			wp_die( $bad ? 'Nothing was imported: ' . esc_html( implode( ', ', $bad ) ) . '.' : 'Choose an export file of AmarCheckout or CartFlows.', '', array( 'back_link' => true ) );
+		}
+		$rest = max( 0, count( $todo ) - 100 );
+		$new  = array();
+		foreach ( array_slice( $todo, 0, 100 ) as $t ) {
+			$new[] = call_user_func( array( __CLASS__, $t[0] ), $t[1] );
+		}
+		if ( 1 === count( $new ) && ! $bad ) {
+			wp_safe_redirect( AmarCheckout_Admin::url( array( 'flow' => $new[0], 'tab' => 'products' ) ) );
+			exit;
+		}
+		set_transient( 'amarco_in_' . get_current_user_id(), array( 'new' => count( $new ), 'bad' => $bad, 'rest' => $rest, 'lost' => self::$lost ), 300 );
+		wp_safe_redirect( AmarCheckout_Admin::url( array( 'imported' => 1 ) ) );
+		exit;
+	}
+
+	/** Makes a draft from one flow of our own file. Returns its ID. */
+	private static function from_ours( $data ) {
 		$in      = $data['flow'];
 		// Files from an older version do not know newer options: those start at their normal value, not off.
 		foreach ( AmarCheckout_Flow::schema() as $k => $def ) {
@@ -163,42 +225,37 @@ class AmarCheckout_Tools {
 			$flow['offers'][ $i ]['product'] = 0;
 		}
 		// Always a draft: prices and delivery charges must be checked for this site first.
-		$new = wp_insert_post( array( 'post_type' => 'amarco', 'post_status' => 'draft', 'post_title' => sanitize_text_field( $data['title'] ?? 'Imported flow' ) ) );
+		$new = wp_insert_post( array( 'post_type' => 'amarco', 'post_status' => 'draft', 'post_title' => wp_slash( sanitize_text_field( is_string( $data['title'] ?? '' ) && '' !== ( $data['title'] ?? '' ) ? $data['title'] : 'Imported flow' ) ) ) );
 		update_post_meta( $new, '_amarco', wp_slash( $flow ) );
 		AmarCheckout_Pages::unpack( $new, is_array( $data['steps'] ?? null ) ? $data['steps'] : array(), AmarCheckout_Guard::can_code() );
-		wp_safe_redirect( AmarCheckout_Admin::url( array( 'flow' => $new, 'imported' => $missing + 1, 'tab' => 'products' ) ) );
-		exit;
+		set_transient( 'amarco_note_' . $new, $missing ? array( '<b>' . (int) $missing . ' product(s) were not found on this site.</b> Select them below.' ) : array( 'All products were found.' ), DAY_IN_SECONDS );
+		self::$lost += $missing;
+		return $new;
 	}
 
-	/** CartFlows can put many flows in one file. Each becomes a draft here. */
-	private static function from_cartflows( $list ) {
-		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 300 ); // phpcs:ignore
-		}
+	/** Makes a draft from one flow of a CartFlows file. Returns its ID. */
+	private static function from_cartflows( $one ) {
 		$code = AmarCheckout_Guard::can_code();
-		foreach ( array_slice( $list, 0, 50 ) as $one ) {
-			$d    = AmarCheckout_Cartflows::convert( $one );
-			$flow = $d['flow'] + AmarCheckout_Flow::get( 0 );
-			$left = 0;
-			if ( ! $code ) {
-				$flow['co_js'] = '';
-				$d['notes'][]  = 'The page design was not imported: only an administrator may do that.';
-			} else {
-				foreach ( $d['steps'] as $k => $s ) {
-					$d['steps'][ $k ]['design'] = AmarCheckout_Cartflows::pictures( $s['design'] ?? array(), $left );
-				}
+		$d    = AmarCheckout_Cartflows::convert( $one );
+		$flow = $d['flow'] + AmarCheckout_Flow::get( 0 );
+		$left = 0;
+		if ( ! $code ) {
+			$flow['co_js'] = '';
+			$d['notes'][]  = 'The page design was not imported: only an administrator may do that.';
+		} else {
+			foreach ( $d['steps'] as $k => $s ) {
+				$d['steps'][ $k ]['design'] = AmarCheckout_Cartflows::pictures( $s['design'] ?? array(), $left );
 			}
-			if ( $left ) {
-				$d['notes'][] = $left . ' picture(s) could not be copied and still load from the old site.';
-			}
-			$title = is_string( $d['title'] ) ? sanitize_text_field( $d['title'] ) : '';
-			$new   = wp_insert_post( wp_slash( array( 'post_type' => 'amarco', 'post_status' => 'draft', 'post_title' => '' !== $title ? $title : 'Imported flow' ) ) );
-			update_post_meta( $new, '_amarco', wp_slash( AmarCheckout_Flow::sanitize( $flow ) ) );
-			AmarCheckout_Pages::unpack( $new, $d['steps'], $code );
-			set_transient( 'amarco_note_' . $new, $d['notes'], DAY_IN_SECONDS );
 		}
-		wp_safe_redirect( 1 === count( $list ) ? AmarCheckout_Admin::url( array( 'flow' => $new, 'tab' => 'products' ) ) : AmarCheckout_Admin::url() );
-		exit;
+		if ( $left ) {
+			$d['notes'][] = $left . ' picture(s) could not be copied and still load from the old site.';
+		}
+		$title = is_string( $d['title'] ) ? sanitize_text_field( $d['title'] ) : '';
+		$new   = wp_insert_post( wp_slash( array( 'post_type' => 'amarco', 'post_status' => 'draft', 'post_title' => '' !== $title ? $title : 'Imported flow' ) ) );
+		update_post_meta( $new, '_amarco', wp_slash( AmarCheckout_Flow::sanitize( $flow ) ) );
+		AmarCheckout_Pages::unpack( $new, $d['steps'], $code );
+		set_transient( 'amarco_note_' . $new, $d['notes'], DAY_IN_SECONDS );
+		return $new;
 	}
 
 	public static function order_fields( $order ) {

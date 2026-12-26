@@ -100,6 +100,7 @@ class AmarCheckout_Admin {
 			'chart'   => '<path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/>',
 			'search'  => '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.500-4.500"/>',
 			'import'  => '<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>',
+			'export'  => '<path d="M12 15V4M8 8l4-4 4 4M4 15v4h16v-4"/>',
 			'down'    => '<path d="M6 9l6 6 6-6"/>',
 		);
 		return '<svg class="ac-i" viewBox="0 0 24 24" aria-hidden="true">' . $p[ $name ] . '</svg>';
@@ -264,14 +265,18 @@ class AmarCheckout_Admin {
 		if ( $gone && 'trash' === get_post_status( $gone ) ) {
 			echo '<div class="ac-note">"' . esc_html( get_the_title( $gone ) ) . '" was moved to the trash. <a href="' . esc_url( AmarCheckout_Tools::action_url( 'trash', $gone, '&undo=1' ) ) . '">Undo</a></div>';
 		}
+		$in = isset( $_GET['imported'] ) ? get_transient( 'amarco_in_' . get_current_user_id() ) : null; // phpcs:ignore
+		if ( is_array( $in ) ) {
+			echo '<div class="ac-note" role="status"><b>' . (int) $in['new'] . ' flow(s) imported as drafts.</b> They are at the top of the list. Open each one, check products, prices and delivery charges, then switch it live.' . ( $in['rest'] ? ' ' . (int) $in['rest'] . ' more were left out: import at most 100 at a time.' : '' ) . ( $in['lost'] ? '<br><b>' . (int) $in['lost'] . ' product(s) were not found on this site.</b> The flows that need them say so when you open them.' : '' ) . ( $in['bad'] ? '<br>Not imported: ' . esc_html( implode( ', ', $in['bad'] ) ) : '' ) . '</div>';
+		}
 		$import = '<a class="ac-btn" href="' . esc_url( admin_url( 'admin.php?page=amarcheckout-import' ) ) . '">' . self::icon( 'import' ) . 'Import</a>';
 		if ( ! $posts ) {
 			echo '<div class="ac-empty">' . self::icon( 'cart' ) . '<h3>Create your first flow</h3><p>A flow is one product offer: the order form, the extra offers and the thank you page.</p><button type="button" class="ac-btn ac-pri" data-open="ac-new">New flow</button> ' . $import . '</div>'; // phpcs:ignore
 			return;
 		}
 		echo '<section class="ac-card"><div class="ac-tools"><h2>Flows</h2><button type="button" class="ac-btn ac-pri" data-open="ac-new">' . self::icon( 'plus' ) . 'New flow</button><span class="ac-gap"></span>'; // phpcs:ignore
-		echo '<select class="ac-filter" aria-label="Status"><option value="">All (' . count( $posts ) . ')</option><option value="publish">Published</option><option value="draft">Draft</option></select><label class="ac-search">' . self::icon( 'search' ) . '<input type="text" placeholder="Search flows" aria-label="Search flows"></label>' . $import . '</div>'; // phpcs:ignore
-		echo '<div class="ac-scroll ac-plain"><table class="ac-table ac-flows"><thead><tr><th>Name</th><th>Last updated</th><th>Live</th><th class="n">Visitors</th><th class="n">Orders</th><th class="n">Order value</th><th class="n">Actions</th></tr></thead><tbody>';
+		echo '<select class="ac-filter" aria-label="Status"><option value="">All (' . count( $posts ) . ')</option><option value="publish">Published</option><option value="draft">Draft</option></select><label class="ac-search">' . self::icon( 'search' ) . '<input type="text" placeholder="Search flows" aria-label="Search flows"></label>' . $import . '<a class="ac-btn ac-export" href="' . esc_url( AmarCheckout_Tools::action_url( 'export', 'all' ) ) . '">' . self::icon( 'export' ) . '<span>Export all</span></a></div>'; // phpcs:ignore
+		echo '<div class="ac-scroll ac-plain"><table class="ac-table ac-flows"><thead><tr><th><span class="ac-pick"><input type="checkbox" class="ac-all" aria-label="Select all">Name</span></th><th>Last updated</th><th>Live</th><th class="n">Visitors</th><th class="n">Orders</th><th class="n">Order value</th><th class="n">Actions</th></tr></thead><tbody>';
 		AmarCheckout_Pages::prime( $posts );
 		foreach ( $posts as $p ) {
 			$s    = AmarCheckout_Flow::stats( $p->ID ); // Already loaded with the list.
@@ -279,7 +284,7 @@ class AmarCheckout_Admin {
 			$edit = self::url( array( 'flow' => $p->ID ) );
 			$page = AmarCheckout_Pages::get( $p->ID, 'checkout' );
 			$n    = 2 + ( $f['up_on'] && $f['up_product'] ? 1 : 0 );
-			echo '<tr data-status="' . esc_attr( $p->post_status ) . '" data-name="' . esc_attr( mb_strtolower( $p->post_title ) ) . '"><td><a class="ac-name" href="' . esc_url( $edit ) . '">' . esc_html( $p->post_title ? $p->post_title : '#' . $p->ID ) . '</a><small>' . (int) $n . ' steps</small></td>';
+			echo '<tr data-status="' . esc_attr( $p->post_status ) . '" data-name="' . esc_attr( mb_strtolower( $p->post_title ) ) . '"><td><div class="ac-pick"><input type="checkbox" class="ac-one" value="' . (int) $p->ID . '" aria-label="Select ' . esc_attr( $p->post_title ) . '"><div><a class="ac-name" href="' . esc_url( $edit ) . '">' . esc_html( $p->post_title ? $p->post_title : '#' . $p->ID ) . '</a><small>' . (int) $n . ' steps</small></div></div></td>';
 			echo '<td>' . esc_html( human_time_diff( get_post_datetime( $p, 'modified' )->getTimestamp() ) ) . ' ago</td><td>' . self::switcher( '', 'publish' === $p->post_status, 'Live', 'class="ac-live" data-id="' . (int) $p->ID . '"' ) . '</td>'; // phpcs:ignore
 			echo '<td class="n">' . esc_html( number_format_i18n( $s['views'] ) ) . '</td><td class="n">' . esc_html( number_format_i18n( $s['orders'] ) ) . '</td><td class="n">' . esc_html( AmarCheckout_Flow::money( $s['revenue'] ) ) . '</td><td class="ac-acts">';
 			if ( $page && 'publish' === $page->post_status ) {
@@ -368,13 +373,9 @@ class AmarCheckout_Admin {
 			</nav>
 			<div class="ac-panels">
 				<?php
-				if ( isset( $_GET['imported'] ) ) { // phpcs:ignore
-					$m = absint( $_GET['imported'] ) - 1; // phpcs:ignore
-					echo '<div class="ac-note">Flow imported. ' . ( $m > 0 ? '<b>' . (int) $m . ' product(s) were not found on this site.</b> Select them below. ' : '' ) . 'Check prices and delivery charges, then choose Published at the top.</div>';
-				}
 				$notes = get_transient( 'amarco_note_' . $post->ID );
 				if ( is_array( $notes ) && ! $live ) { // Stays until the flow is published.
-					echo '<div class="ac-note ac-import"><b>Imported from CartFlows.</b><ul><li>' . implode( '</li><li>', array_map( 'wp_kses_post', $notes ) ) . '</li><li>Check the delivery charges and the checkout page, then choose Published at the top.</li></ul></div>';
+					echo '<div class="ac-note ac-import"><b>This flow was imported.</b><ul><li>' . implode( '</li><li>', array_map( 'wp_kses_post', $notes ) ) . '</li><li>Check the delivery charges and the checkout page, then choose Published at the top.</li></ul></div>';
 				}
 				foreach ( array_keys( $all ) as $k ) {
 					echo '<div class="ac-panel" data-panel="' . esc_attr( $k ) . '" hidden>';
@@ -848,7 +849,7 @@ class AmarCheckout_Admin {
 		self::title( 'Import a flow' );
 		echo '<section class="ac-card"><div class="ac-body"><form method="post" enctype="multipart/form-data" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="amarco_import">';
 		wp_nonce_field( 'amarco_import' );
-		echo '<div class="ac-f"><label for="ac-file">Export file of AmarCheckout or CartFlows</label><input type="file" id="ac-file" name="flow_file" accept=".json" required><small><b>AmarCheckout:</b> on the other site open Flows, the menu beside the flow, then Export. Products are matched by SKU, then by exact name.<br><b>CartFlows:</b> open Flows (Funnels in newer versions), the menu beside it, then Export. The page design, pictures, fields and colours come along, and our order form takes the place of theirs. Its file holds no products, so you choose those afterwards.</small></div><div class="ac-f"><button class="ac-btn ac-pri">Import</button></div></form></div></section></div>';
+		echo '<div class="ac-f"><label for="ac-file">Export files of AmarCheckout or CartFlows</label><input type="file" id="ac-file" name="flow_file[]" accept=".json" multiple required data-max="' . (int) min( wp_max_upload_size(), 32 * MB_IN_BYTES ) . '" data-all="' . (int) wp_convert_hr_to_bytes( ini_get( 'post_max_size' ) ) . '"><small>You can choose several files, and one file can hold many flows. This server accepts files up to ' . esc_html( size_format( min( wp_max_upload_size(), 32 * MB_IN_BYTES ) ) ) . '. Everything arrives as a draft.<br><b>AmarCheckout:</b> on the other site open Flows and press Export all, or tick the flows you want first. Products are matched by SKU, then by exact name.<br><b>CartFlows:</b> open Flows (Funnels in newer versions), the menu beside it, then Export. The page design, pictures, fields and colours come along, and our order form takes the place of theirs. Its file holds no products, so you choose those afterwards.</small></div><div class="ac-f"><button class="ac-btn ac-pri">Import</button></div></form></div></section></div>';
 	}
 
 	/** One incomplete order: complete it on the phone, then make the WooCommerce order. */

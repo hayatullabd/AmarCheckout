@@ -4,9 +4,12 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
-## [1.22.0] - 2026-12-26
+## [1.23.0] - 2026-12-26
 
 ### Added
+- Export several flows, or all of them, into one file. Tick the flows in the list, or press Export all.
+- Import several files at once, each with one or many flows, from AmarCheckout and CartFlows together.
+- The import says how many products were not found and which files were refused, and warns before sending a file that the server would not accept.
 - Updates in two steps: sites marked as test site get a new version first, all others after it was approved on GitHub.
 
 ## [1.21.1] - 2026-12-26
@@ -95,8 +98,8 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 ### Added
 - First public release, with automatic updates from GitHub Releases.
 
-[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.22.0...HEAD
-[1.22.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.22.0
+[Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.23.0...HEAD
+[1.23.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.23.0
 [1.21.1]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.21.1
 [1.19.3]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.3
 [1.19.2]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.2

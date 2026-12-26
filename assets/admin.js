@@ -44,10 +44,28 @@ jQuery(function ($) {
 		$('.ac-flows tbody tr').each(function () {
 			var ok = (!st || this.dataset.status === st) && this.dataset.name.indexOf(q) > -1;
 			this.hidden = !ok;
+			if (!ok) { $(this).find('.ac-one').prop('checked', false); } // Never export a row that is not on screen.
 			n += ok ? 1 : 0;
 		});
 		$('.ac-flows').next('.ac-none').prop('hidden', n > 0);
+		picked();
 	}
+	// A file above the server's limit would only come back as an error or an empty page: say it at once.
+	$(document).on('change', '#ac-file', function () {
+		var max = +$(this).data('max'), all = +$(this).data('all'), sum = 0, big = '';
+		$.each(this.files, function () { sum += this.size; if (max && this.size > max) { big = this.name; } });
+		this.setCustomValidity(big ? big + ' is too large for this server. Export fewer flows at a time.' : all && sum > all * 0.95 ? 'These files are too large together. Choose fewer at a time.' : '');
+		this.reportValidity();
+	});
+	// Ticked flows go into one file. Nothing ticked: all of them.
+	function picked() {
+		var ids = $('.ac-one:checked').map(function () { return this.value; }).get(), $a = $('.ac-export'), rows = $('.ac-flows tbody tr:not([hidden])').length;
+		if (!$a.length) { return; }
+		$a.attr('href', $a.attr('href').replace(/([?&]id=)[^&]*/, '$1' + (ids.length ? ids.join(',') : 'all'))).find('span').text(ids.length ? 'Export selected (' + ids.length + ')' : 'Export all');
+		$('.ac-all').prop({ checked: ids.length > 0 && ids.length === rows, indeterminate: ids.length > 0 && ids.length < rows });
+	}
+	$(document).on('change', '.ac-one', picked).on('change', '.ac-all', function () { $('.ac-flows tbody tr:not([hidden]) .ac-one').prop('checked', this.checked); picked(); });
+	picked();
 	$(document).on('input', '.ac-search input', filter).on('change', '.ac-filter', filter).on('change', '.ac-jump', function () { location.href = this.value; });
 
 	/* chart: one metric at a time, one axis */
