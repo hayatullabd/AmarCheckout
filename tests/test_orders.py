@@ -248,6 +248,8 @@ TRACK = {'fb': '123456789', 'fb_token': 'good', 'gtm': 'GTM-TEST1', 'ga': 'G-TES
 
 def sent(page):
     """Events in the browser, as (tool, event, value, event ID). The real tools never load here."""
+    page.wait_for_function('window.amarcoTrack && window.amarcoTrack.on')  # The script runs after the page is read.
+    page.wait_for_timeout(200)
     return page.evaluate('''() => {
         const out = [], list = x => Array.from(x);
         list(fbq.queue).map(list).filter(a => a[0] === 'track' && a[1] !== 'PageView').forEach(a => out.push(['fb', a[1], a[2].value, a[3].eventID]));
@@ -302,9 +304,8 @@ def tracking_of_the_shop(s):
     p.goto(SITE + '/product/product-b/')
     p.wait_for_timeout(300)
     same('product page', [x[1:3] for x in sent(p)][0], ['ViewContent', 900])
-    p.click('.single_add_to_cart_button')
-    p.wait_for_load_state()
-    p.wait_for_timeout(300)
+    with p.expect_navigation():
+        p.click('.single_add_to_cart_button')
     same('add to cart', 'AddToCart' in names(sent(p), 'fb'), True)
     p.goto(SITE + '/checkout/')
     p.wait_for_timeout(500)
@@ -319,11 +320,12 @@ def meta_refuses(s):
     site('settings', dict(TRACK, fb_token='bad'))
     s.open()
     s.order()
+    s.page.close()
     site('queue')
-    same('nothing arrived', site('meta'), [])
+    same('nothing arrived', [x for x in site('meta') if x['event_name'] == 'Purchase'], [])
     site('settings', TRACK)
     site('queue')
-    same('sent again later', len(site('meta')), 1)
+    same('sent again later', [x['event_name'] for x in site('meta')], ['Purchase'])
 
 
 def no_tracking_without_ids(s):
