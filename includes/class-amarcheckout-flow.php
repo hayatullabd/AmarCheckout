@@ -71,7 +71,7 @@ class AmarCheckout_Flow {
 			'gmap'          => array( 'check', 0, 'Enable Google address autocomplete', 'Suggests areas while the customer types the address. Needs an API key in Settings, Integrations.' ),
 			'deal_on'       => array( 'check', 1, 'Use these discounts', '' ),
 			'deal_count'    => array( 'select', 'packs', 'What counts as quantity', 'Only matters for packages with more than one piece. Example: one "2 kg combo" with 2 pieces counts as 1 or as 2.', array( 'packs' => 'Packages ordered', 'pieces' => 'Pieces inside the packages' ) ),
-			'deal_note'     => array( 'check', 1, 'Tell customers how to get the next discount', 'A line under the packages, for example "1 more and you get 100 taka off".' ),
+			'deal_note'     => array( 'check', 1, 'Tell customers how to get the next discount', 'A short line inside the chosen package, with a button that adds the missing quantity.' ),
 			'deal_coupon'   => array( 'check', 1, 'Also give it together with a coupon', 'Off: an order with a coupon gets only the coupon.' ),
 			'coupon_auto'   => array( 'text_empty', '', 'Auto apply coupon', 'Type a WooCommerce coupon code. It is applied when the page opens.' ),
 			'btn_lock'      => array( 'check', 0, 'Enable lock icon', '' ),
@@ -304,11 +304,13 @@ class AmarCheckout_Flow {
 			'soldout'     => array( 'স্টক শেষ', 'Out of stock label' ),
 			'sending'     => array( 'অর্ডার পাঠানো হচ্ছে...', 'Button while sending' ),
 			'coupon'      => array( 'কুপন কোড', 'Coupon field' ),
+			'coupon_ask'  => array( 'কুপন কোড আছে?', 'Link that opens the coupon field' ),
 			'coupon_btn'  => array( 'প্রয়োগ করুন', 'Coupon button' ),
 			'deal'        => array( 'অফার ছাড়', 'Name of the discount' ),
-			'deal_got'    => array( '✓ আপনি পাচ্ছেন {gift}', 'Message when the discount is reached' ),
-			'deal_qty'    => array( 'আর {n}টি নিলে পাবেন {gift}', 'Message before a quantity discount' ),
-			'deal_sum'    => array( 'আর {n} এর পণ্য নিলে পাবেন {gift}', 'Message before an order value discount' ),
+			'deal_got'    => array( '✓ {gift} পেয়েছেন', 'Message when the discount is reached' ),
+			'deal_qty'    => array( 'আর {n}টি নিলে {gift}', 'Message before a quantity discount' ),
+			'deal_sum'    => array( 'আর {n} এর পণ্যে {gift}', 'Message before an order value discount' ),
+			'deal_add'    => array( '+{n} নিন', 'Button that adds the missing quantity' ),
 			'deal_off'    => array( '{amount} ছাড়', 'Gift: money or percentage off' ),
 			'deal_ship'   => array( 'ফ্রি ডেলিভারি', 'Gift: free delivery' ),
 			'discount'    => array( 'ডিসকাউন্ট', 'Discount' ),
@@ -443,7 +445,7 @@ class AmarCheckout_Flow {
 		}
 		$out['deals'] = array();
 		foreach ( self::rows( $in['deals'] ?? array() ) as $r ) {
-			$by   = 'sum' === ( $r['by'] ?? '' ) ? 'sum' : 'qty';
+			$by   = in_array( $r['by'] ?? '', array( 'sum', 'every' ), true ) ? $r['by'] : 'qty';
 			$type = in_array( $r['type'] ?? '', array( 'percent', 'each', 'ship' ), true ) ? $r['type'] : 'fixed';
 			$min  = self::price( $r['min'] ?? '' );
 			$val  = 'ship' === $type ? '' : self::price( $r['val'] ?? '' );
@@ -452,7 +454,7 @@ class AmarCheckout_Flow {
 			}
 			$out['deals'][] = array(
 				'by'   => $by,
-				'min'  => 'qty' === $by && '' !== $min ? (string) max( 1, (int) $min ) : $min,
+				'min'  => 'sum' !== $by && '' !== $min ? (string) max( 1, (int) $min ) : $min,
 				'type' => $type,
 				'val'  => 'percent' === $type && '' !== $val ? (string) min( 100, (float) $val ) : $val,
 			);
@@ -547,14 +549,15 @@ class AmarCheckout_Flow {
 		$best = 0;
 		$free = false;
 		foreach ( $has_coupon && ! $flow['deal_coupon'] ? array() : self::deals( $flow ) as $r ) {
-			if ( ( 'qty' === $r['by'] ? $count : $sum ) < (float) $r['min'] ) {
+			if ( ( 'sum' === $r['by'] ? $sum : $count ) < (float) $r['min'] ) {
 				continue;
 			}
 			if ( 'ship' === $r['type'] ) {
 				$free = true;
 				continue;
 			}
-			$v    = (float) $r['val'];
+			// "For every 2" counts again at 4, 6 and 8. A percentage grows with the order by itself, and so does money off each one.
+			$v    = (float) $r['val'] * ( 'every' === $r['by'] && 'fixed' === $r['type'] ? floor( $count / (float) $r['min'] ) : 1 );
 			$best = max( $best, 'percent' === $r['type'] ? $sum * $v / 100 : ( 'each' === $r['type'] ? $v * $count : $v ) );
 		}
 		$p    = pow( 10, wc_get_price_decimals() );

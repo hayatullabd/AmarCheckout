@@ -1,22 +1,22 @@
 {
- "version": "1.28.0",
+ "version": "1.29.0",
  "files": {
-  "amarcheckout.php": "40d343de0112a3212716811ae2f67dc1dcbfc67d4ebe332166ad1208a432e405",
+  "amarcheckout.php": "a7a3f2c44aadd2b91d5e0506cbc22d29aeca4124a75164a7f6056fff3a338f87",
   "assets/admin.css": "da6eb74e95ea277fc488686f1afded7d233488b0d537f0ca9806142b023ed74e",
   "assets/admin.js": "8b61248d25fe6c0a9fbefc53289adfba21829f1532e055fad6e8c17437890ced",
-  "assets/front.css": "60112fea79f8e7510f8ea10426e07f9a60c1fc0827de1e55c3cedec37773338f",
-  "assets/front.js": "7831dbc2ca6ecef8b04d19602c3222296ecec41ee259632d07261381e5402855",
+  "assets/front.css": "8f5bbd0c4ba732b4d21ea05d9b8d4c52a589ed1bc99f258162d608cb7db7f549",
+  "assets/front.js": "def360f9b23315639c431be91ace38403a977c8e802f4551b11befb3b7846b3b",
   "assets/icon.png": "e94810d4857b21bc0d454456cdbd6cabb12b9675a269c45ca35e155dbfad6b8c",
   "assets/index.php": "bfca0de9c65a870d7acb3a36c86498a338e5beaa101e686ada6e3a21b67b7552",
   "assets/inter-license.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
   "assets/inter.woff2": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90",
   "assets/logo.png": "64a86bf39a5205ec6de31f41837d9562d5a6c30e6fd6280dd067851bdc043471",
   "assets/thankyou.js": "19e807fe1a2d87227e0995e4983a031de1b7482ca8c1183db9e660b04beae2eb",
-  "includes/class-amarcheckout-admin.php": "cb6d4f4baa1e07be37e6ceb36d11ad3c6e64c79746df99847a2abc1d823fb917",
+  "includes/class-amarcheckout-admin.php": "e5566bc19ae44d50b3867f2d7074ff666e9b7fcf87685aa406882d88f20d02ca",
   "includes/class-amarcheckout-cartflows.php": "60920fe65c19c0a9944603bc1709360490f392c51a32d138a2bdd810209b7f09",
-  "includes/class-amarcheckout-checkout.php": "454d4eb09b7d20635a12bfdc8acbbd6352401737b3e0ce6c0d9265ad0398d064",
+  "includes/class-amarcheckout-checkout.php": "40680390334e4b8f1d34fc6a4ce07766cb72b556eafd0f769acd53a0b766b8da",
   "includes/class-amarcheckout-elementor.php": "96ec2981494807080c56f93ef8d2f127f5b63cf729ba7c8dc2cfa28e7525fa5e",
-  "includes/class-amarcheckout-flow.php": "4f6647f58d5a246ea03853d5050f3ae3a3d58da41087063a42f722562b8023e2",
+  "includes/class-amarcheckout-flow.php": "86c2c1a4fd100054db058b2d6dd5056668abab2e887a2cf2ba05ace7f45b6613",
   "includes/class-amarcheckout-guard.php": "ed12662edad08047c71a232e278311dbc00dc0b6eb5bbf6a046ccf68414ef5db",
   "includes/class-amarcheckout-leads.php": "78e544247cca3bca7f9d7af4172e36b339c2d027a81b7a1a449ae3d4ec3f89fb",
   "includes/class-amarcheckout-pages.php": "e28c8e47ae666e108e7870c841725bf76162a9f0cf4383afd0a87523b4871cdf",
@@ -31,7 +31,7 @@
   "includes/index.php": "bfca0de9c65a870d7acb3a36c86498a338e5beaa101e686ada6e3a21b67b7552",
   "includes/step-template.php": "5814e915dd53c1cfe46acf5f8fdcda9a5fa6bb2a8f7f463e94cda1c96e624ef7",
   "index.php": "bfca0de9c65a870d7acb3a36c86498a338e5beaa101e686ada6e3a21b67b7552",
-  "readme.txt": "ebd2d9c657ec346726eb34f09e9dde46655cb9604ff6c30c4bc2c83f1758736e",
+  "readme.txt": "708cef5fe03151c07b6ab011d7fe8d0c0caac70d5f2293f0dd0585611dae87cc",
   "uninstall.php": "ff9a49d1749419a5b4863ba79c5c58c90af37b31697319dc15d2381d6a6b0cdc"
  }
 }

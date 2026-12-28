@@ -1,13 +1,15 @@
 .amarco{--of-accent:#1a7f37;--of-btn:var(--of-accent);--of-btn-ink:#fff;--of-bg:#fff;--of-ink:#1c211d;--of-soft:color-mix(in srgb,var(--of-ink) 72%,var(--of-bg));--of-line:#d5dbd6;--of-r:10px;--of-fs:16px;--of-bfs:18px;--of-w:920px;--of-tint:color-mix(in srgb,var(--of-accent) 10%,var(--of-bg));container-type:inline-size;max-width:var(--of-w);margin:0 auto;color:var(--of-ink);font-size:var(--of-fs);line-height:1.5;text-align:left}
 .amarco,.amarco *,.amarco *::before{box-sizing:border-box}
 .amarco [hidden]{display:none!important}
+/* The page must not move under the finger when prices or messages are drawn again. */
+.amarco{overflow-anchor:none}
 .amarco .of-form{background:var(--of-bg);border:1px solid var(--of-line);border-radius:calc(var(--of-r) + 2px);padding:20px 16px;margin:0}
 .amarco h2.of-heading{font-size:22px;line-height:1.4;font-weight:700;text-align:center;margin:0 0 18px;padding:0;color:inherit}
 .amarco input[type=radio],.amarco input[type=checkbox]{appearance:auto;accent-color:var(--of-accent);width:20px;height:20px;min-width:20px;margin:0;padding:0;flex:none}
 .amarco label{font-weight:400;margin:0;cursor:pointer}
 .amarco .of-offers{display:grid;gap:10px;margin-bottom:20px}
-.amarco .of-offer{position:relative;display:flex;align-items:center;gap:8px 14px;cursor:pointer;border:2px solid var(--of-line);border-radius:var(--of-r);padding:10px 12px}
-.amarco .of-offer:has(.of-pick input:checked){border-color:var(--of-accent);background:var(--of-tint)}
+.amarco .of-offer{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;cursor:pointer;border:1.5px solid var(--of-line);transition:border-color .15s,background .15s;border-radius:var(--of-r);padding:10px 12px}
+.amarco .of-offer:has(.of-pick input:checked){border-color:var(--of-accent);background:var(--of-tint);box-shadow:0 0 0 1px var(--of-accent)}
 .amarco .of-out{opacity:.55;cursor:default}
 .amarco .of-tagged{margin-top:9px;padding-top:16px}
 .amarco .of-pick{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
@@ -29,7 +31,13 @@
 .amarco .of-offer:not(:has(.of-pick input:checked)) .of-qty{display:none}
 .amarco .of-qty button{width:40px;height:40px;min-height:0;padding:0;margin:0;border:0;border-radius:0;background:#f1f4f1;color:#1c211d;font-size:20px;line-height:1;cursor:pointer;box-shadow:none}
 .amarco .of-qty input{width:42px;height:40px;min-height:0;border:0;padding:0;margin:0;text-align:center;font-size:16px;background:#fff;color:#1c211d;border-radius:0;box-shadow:none}
-.amarco .of-deal{display:grid;gap:2px;margin:-8px 0 18px;padding:10px 12px;border:1px dashed var(--of-accent);border-radius:min(var(--of-r),14px);background:var(--of-tint);text-align:center}
+.amarco .of-qty button:focus{outline:0}
+.amarco .of-qty button:focus-visible{outline:3px solid var(--of-accent);outline-offset:-3px}
+.amarco .of-deal{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0;padding:7px 0 0;border-top:1px dashed color-mix(in srgb,var(--of-accent) 45%,var(--of-bg));font-size:.9em;line-height:1.4;cursor:default}
+.amarco .of-deal b{flex:1 0 100%;color:color-mix(in srgb,var(--of-accent) 80%,#000)}
+.amarco .of-deal span{flex:1;min-width:0}
+.amarco .of-deal button{flex:none;min-height:32px;margin:0;padding:4px 14px;border:0;border-radius:99px;background:var(--of-btn);color:var(--of-btn-ink);font:inherit;font-weight:700;line-height:1.4;cursor:pointer;box-shadow:none}
+.amarco .of-off{color:color-mix(in srgb,var(--of-accent) 80%,#000);font-weight:600}
 .amarco .of-cols{display:grid;gap:8px}
 .amarco .of-field{margin:0 0 14px;padding:0}
 .amarco .of-field label{display:block;font-weight:600;margin:0 0 5px}
@@ -46,7 +54,18 @@
 .amarco .of-row:has(input:checked){border-color:var(--of-accent);background:var(--of-tint)}
 .amarco .of-row span{flex:1}
 .amarco .of-one legend{display:none}
-.amarco .of-bump{display:flex;gap:12px;align-items:flex-start;border:2px dashed var(--of-accent);border-radius:var(--of-r);padding:12px;margin-bottom:16px;background:var(--of-tint)}
+/* One payment method is no choice: a quiet line above the button instead of a selected box. */
+.amarco .of-one>.of-row:has(input){position:relative;justify-content:center;gap:8px;min-height:0;margin:0;padding:2px 0;border:0;background:none;font-size:.94em;cursor:default}
+.amarco .of-one>.of-row span{flex:none;max-width:90%}
+.amarco .of-one>.of-row input{position:absolute;opacity:0;pointer-events:none}
+.amarco .of-one>.of-row::before{content:"";flex:none;width:6px;height:11px;margin-top:-3px;border:solid var(--of-accent);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+/* Two delivery areas fit next to each other. */
+@container (min-width:300px){
+.amarco .of-areas:has(.of-row:nth-of-type(2)):not(:has(.of-row:nth-of-type(3))){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+.amarco .of-areas>p{grid-column:1/-1}
+}
+.amarco .of-areas .of-row span{min-width:0;line-height:1.35;overflow-wrap:anywhere}
+.amarco .of-bump{display:flex;gap:12px;align-items:flex-start;border:1.5px dashed var(--of-accent);border-radius:var(--of-r);padding:12px;margin-bottom:12px;background:var(--of-tint)}
 .amarco .of-bump span,.amarco .of-bump b,.amarco .of-bump small{display:block}
 .amarco .of-bump small{font-size:14px;color:var(--of-soft);margin-top:4px}
 .amarco .of-summary{margin-bottom:14px;padding:6px 14px;border-radius:var(--of-r);background:color-mix(in srgb,var(--of-ink) 4%,var(--of-bg))}
@@ -67,7 +86,8 @@
 .of-modal .of-up-price{font-size:22px;font-weight:700}
 .of-modal .of-up-price del{font-size:16px;font-weight:400;color:var(--of-soft);margin-right:8px}
 .amarco .of-no{display:block;width:100%;min-height:46px;margin:8px 0 0;padding:8px;border:0;background:none;color:var(--of-soft);font:inherit;text-decoration:underline;cursor:pointer;box-shadow:none}
-@container (min-width:720px){.amarco .of-form{padding:28px}.amarco:not(.of-single) .of-cols{grid-template-columns:1.15fr 1fr;gap:32px}}
+@container (min-width:620px){.amarco .of-form{padding:22px}.amarco:not(.of-single) .of-cols{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:26px}.amarco .of-field textarea{min-height:76px}}
+@container (min-width:800px){.amarco .of-form{padding:28px}.amarco:not(.of-single) .of-cols{gap:32px}}
 @media (max-width:767px){.amarco .of-sticky{display:block;position:fixed;left:0;right:0;bottom:0;z-index:9990;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--of-line)}}
 body.amarco-ty-page{margin:0;background:#f3f4f2}
 .of-ty-wrap{max-width:560px;margin:0 auto;padding:24px 16px 40px}
@@ -167,6 +187,9 @@ body.amarco-ty-page{margin:0;background:#f3f4f2}
 .amarco .of-coupon button{min-height:44px;margin:0;padding:8px 14px;border:1px solid var(--of-accent);border-radius:min(var(--of-r),14px);background:none;color:var(--of-ink);font:inherit;font-weight:600;cursor:pointer;box-shadow:none}
 .amarco .of-coupon small{flex-basis:100%;font-size:.9em}
 .amarco .of-coupon small:empty{display:none}
+.amarco .of-cfold{margin-bottom:8px}
+.amarco .of-cfold>summary{font-size:.94em}
+.amarco .of-cfold .of-coupon{margin:4px 0 0}
 .amarco .of-lock::before{content:"";display:inline-block;width:.95em;height:.95em;margin-right:8px;vertical-align:-.1em;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 10V8a6 6 0 1 1 12 0v2h1v11H5V10zm2.500 0h7V8a3.500 3.500 0 0 0-7 0z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 10V8a6 6 0 1 1 12 0v2h1v11H5V10zm2.500 0h7V8a3.500 3.500 0 0 0-7 0z'/%3E%3C/svg%3E") center/contain no-repeat}
 .amarco .of-field{position:relative}
 .amarco .of-sug{position:absolute;left:0;right:0;top:100%;z-index:30;margin-top:4px;background:#fff;color:#1c211d;border:1px solid #a9b3ab;border-radius:min(var(--of-r),14px);box-shadow:0 8px 24px rgba(0,0,0,.16);overflow:hidden}
@@ -183,29 +206,44 @@ body.amarco-ty-page{margin:0;background:#f3f4f2}
 .amarco .of-form{padding:16px 14px}
 .amarco h2.of-heading{font-size:20px;margin-bottom:12px}
 .amarco .of-sub{margin:-6px 0 12px}
-.amarco .of-offers{gap:8px;margin-bottom:14px}
-.amarco .of-offer{display:block;padding:10px}
-.amarco .of-tagged{padding-top:15px}
-.amarco .of-pick{align-items:flex-start;gap:10px}
-.amarco .of-pick>input[name]{order:3;width:22px;height:22px;min-width:22px}
-.amarco .of-buy{margin:4px 0 0 66px;justify-content:space-between}
-.amarco .of-noimg .of-buy{margin-left:0}
-.amarco .of-price{display:flex;flex-flow:row wrap;flex:1 1 64px;align-items:baseline;gap:0 7px;text-align:left}
+.amarco .of-offers{gap:8px;margin-bottom:12px}
+/* The label steps aside, so that picture, name, tick, price and quantity share one grid. */
+.amarco .of-offer{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:0 10px;padding:9px 10px}
+.amarco .of-noimg{grid-template-columns:minmax(0,1fr) auto}
+.amarco .of-tagged{padding-top:14px}
+.amarco .of-pick{display:contents}
+.amarco img.of-img{width:52px;height:52px;grid-row:1/3}
+.amarco .of-info{grid-column:2;grid-row:1}
+.amarco .of-noimg .of-info{grid-column:1}
+.amarco .of-name{line-height:1.35}
+.amarco .of-desc{margin-top:0;line-height:1.4}
+.amarco .of-pick>input[name]{grid-column:-2;grid-row:1;width:22px;height:22px;min-width:22px}
+.amarco .of-buy{grid-column:2/-1;grid-row:2;min-height:28px;justify-content:space-between}
+.amarco .of-noimg .of-buy{grid-column:1/-1}
+.amarco .of-deal{grid-column:1/-1;margin-top:8px}
+.amarco .of-price{display:flex;flex-flow:row wrap;flex:1 1 64px;align-items:baseline;gap:0 7px;text-align:left;line-height:1.35}
 .amarco .of-price del{order:2}
-.amarco .of-qty button{width:38px;height:38px}
-.amarco .of-qty input{width:30px;height:38px}
-.amarco .of-cols{gap:4px}
-.amarco .of-field{margin-bottom:10px}
-.amarco .of-field label{margin-bottom:3px}
-.amarco .of-field textarea{min-height:72px}
-.amarco .of-set{margin-bottom:10px}
-.amarco .of-row,.amarco .of-free{padding:9px 12px;margin-bottom:6px;min-height:44px}
-.amarco .of-bump{padding:10px;margin-bottom:10px}
-.amarco .of-summary{margin-bottom:10px;padding:4px 12px}
-.amarco .of-line{padding:5px 0}
-.amarco .of-total{padding-top:8px;margin-top:2px}
+.amarco .of-qty{margin-top:4px}
+.amarco .of-qty button{width:38px;height:36px}
+.amarco .of-qty input{width:28px;height:36px}
+.amarco .of-cols{gap:2px}
+.amarco .of-field{margin-bottom:9px}
+.amarco .of-field label{margin-bottom:2px;line-height:1.4}
+.amarco .of-field input,.amarco .of-field select{min-height:46px;padding-top:9px;padding-bottom:9px}
+.amarco .of-field textarea{min-height:66px;padding-top:8px;padding-bottom:8px}
+.amarco .of-field .of-tickbox input{min-height:0;padding:0}
+.amarco .of-set{margin-bottom:8px}
+.amarco .of-set legend{margin-bottom:4px;line-height:1.4}
+.amarco .of-row,.amarco .of-free{padding:8px 11px;margin-bottom:6px;min-height:44px}
+.amarco .of-areas .of-row{gap:8px;padding:8px 10px}
+.amarco .of-fold{margin-bottom:8px}
+.amarco .of-bump{gap:10px;padding:9px 10px;margin-bottom:8px;line-height:1.4}
+.amarco .of-summary{margin-bottom:8px;padding:4px 12px}
+.amarco .of-line{padding:3px 0}
+.amarco .of-total{padding-top:6px;margin-top:3px;font-size:18px}
 }
-@container (max-width:279px){.amarco .of-buy{margin-left:0}}
+/* Very small phones: price and quantity use the whole card width. */
+@container (max-width:289px){.amarco .of-buy{grid-column:1/-1;grid-row:auto;margin-top:4px}.amarco img.of-img{grid-row:1}}
 @media (max-width:600px){.amarco-step{padding:12px 10px 28px}}
 
 .amarco.of-part{container-type:normal;max-width:none;margin:0}

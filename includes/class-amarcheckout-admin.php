@@ -552,7 +552,7 @@ class AmarCheckout_Admin {
 			return $h . '</select>';
 		};
 		$sym = html_entity_decode( get_woocommerce_currency_symbol() );
-		echo '<div class="ac-row ac-flat ac-deal">' . $list( 'by', array( 'qty' => 'Quantity is at least', 'sum' => "Order value at least" ), 'Condition' ) // phpcs:ignore
+		echo '<div class="ac-row ac-flat ac-deal">' . $list( 'by', array( 'every' => 'For every (quantity)', 'qty' => 'Quantity is at least', 'sum' => "Order value at least" ), 'Condition' ) // phpcs:ignore
 			. '<input type="number" min="0" step="any" name="' . esc_attr( $n ) . '[min]" value="' . esc_attr( $r['min'] ) . '" placeholder="2" aria-label="At least">'
 			. $list( 'type', array( 'fixed' => "$sym off the order", 'percent' => '% off the products', 'each' => "$sym off each one", 'ship' => 'Free delivery' ), 'Customer gets' ) // phpcs:ignore
 			. '<input type="number" min="0" step="any" name="' . esc_attr( $n ) . '[val]" value="' . esc_attr( $r['val'] ) . '" placeholder="100" aria-label="Discount"' . ( 'ship' === $r['type'] ? ' class="ac-noval"' : '' ) . '>'
@@ -620,16 +620,16 @@ class AmarCheckout_Admin {
 	}
 
 	private static function panel_deals() {
-		self::card( 'Quantity Discounts', 'For example: quantity is at least 2, 100 taka off the order. Add a row per step, such as 2, 3 and 5. When several rows fit, the customer gets the best one. Free delivery is given on top.', function () {
+		self::card( 'Quantity Discounts', '"For every 2: 200 off" gives 200 at 2, 400 at 4 and 600 at 6. "Quantity is at least 2: 200 off" gives 200 once, however many are ordered. When several rows fit, the customer gets the best one. Free delivery is given on top.', function () {
 			self::field( 'deal_on' );
-			self::rows( self::$flow['deals'], 'deal_row', array( 'by' => 'qty', 'min' => '', 'type' => 'fixed', 'val' => '' ), 'Add discount', '<span>When</span><span>At least</span><span>Customer gets</span><span>Discount</span>' );
+			self::rows( self::$flow['deals'], 'deal_row', array( 'by' => 'every', 'min' => '', 'type' => 'fixed', 'val' => '' ), 'Add discount', '<span>When</span><span>Number</span><span>Customer gets</span><span>Discount</span>' );
 			if ( ! self::$flow['qty'] && 'multi' !== self::$flow['mode'] ) {
 				echo '<div class="ac-f"><div class="ac-note">Customers of this flow choose one package and cannot change the quantity. Turn on "Let the customer change quantity" in Product Options, or count pieces.</div></div>';
 			}
 			self::fields_of( array( 'deal_count', 'deal_note', 'deal_coupon' ) );
 		} );
 		self::card( 'Texts', '{n} is what is still missing, {gift} what the customer gets, {amount} the discount. The order bump does not count for these discounts.', function () {
-			self::texts_of( array( 'deal', 'deal_got', 'deal_qty', 'deal_sum', 'deal_off', 'deal_ship' ) );
+			self::texts_of( array( 'deal', 'deal_got', 'deal_qty', 'deal_sum', 'deal_add', 'deal_off', 'deal_ship' ) );
 		} );
 	}
 
@@ -687,7 +687,7 @@ class AmarCheckout_Admin {
 		self::elementor_note();
 		self::card( 'Form Headings', 'Empty a box to go back to the original text.', function () {
 			self::fields_of( array( 'heading', 'subheading' ) );
-			self::texts_of( array( 'delivery', 'pay', 'cod', 'charge', 'total', 'free', 'soldout', 'coupon', 'coupon_btn', 'discount', 'ship_wait' ) );
+			self::texts_of( array( 'delivery', 'pay', 'cod', 'charge', 'total', 'free', 'soldout', 'coupon_ask', 'coupon', 'coupon_btn', 'discount', 'ship_wait' ) );
 		} );
 		self::card( 'Validation Error Messages', '{field} becomes the field label, {limits} the lowest and highest value.', function () {
 			self::texts_of( array( 'required', 'range', 'phone', 'email', 'offer', 'shipping', 'ship_none', 'ship_new', 'payment', 'coupon_bad', 'stock', 'changed', 'repeat', 'busy', 'failed', 'network' ) );

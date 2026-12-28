@@ -227,7 +227,7 @@ class AmarCheckout_Checkout {
 						<?php if ( $flow['bump_text'] ) : ?><small><?php echo nl2br( esc_html( $flow['bump_text'] ) ); ?></small><?php endif; ?></span>
 					</label>
 					<?php endif; ?>
-					<?php if ( $flow['coupon_on'] ) : ?><div class="of-coupon"><input type="text" class="of-code" aria-label="<?php echo esc_attr( $t['coupon'] ); ?>" placeholder="<?php echo esc_attr( $t['coupon'] ); ?>" autocomplete="off"><button type="button"><?php echo esc_html( $t['coupon_btn'] ); ?></button><small role="status"></small></div><?php endif; ?>
+					<?php if ( $flow['coupon_on'] ) : ?><details class="of-fold of-cfold"><summary><?php echo esc_html( $t['coupon_ask'] ); ?></summary><div class="of-coupon"><input type="text" class="of-code" aria-label="<?php echo esc_attr( $t['coupon'] ); ?>" placeholder="<?php echo esc_attr( $t['coupon'] ); ?>" autocomplete="off"><button type="button"><?php echo esc_html( $t['coupon_btn'] ); ?></button><small role="status"></small></div></details><?php endif; ?>
 					<div class="of-summary" aria-live="polite"<?php echo $flow['summary'] ? '' : ' hidden'; ?>></div>
 					<fieldset class="of-set of-pay<?php echo count( $gateways ) < 2 && ! ( $gateways && reset( $gateways )->has_fields ) ? ' of-one' : ''; ?>"><legend><?php echo esc_html( $t['pay'] ); ?></legend>
 						<?php $first = true; foreach ( $gateways as $gid => $gw ) : ?>

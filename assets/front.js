@@ -182,34 +182,62 @@
 		function deal(count, base, cut) {
 			var best = 0, ship = false, p = Math.pow(10, d.money.dec);
 			(coupon && !d.dealMix ? [] : d.deals || []).forEach(function (r) {
-				if ((r.by === 'qty' ? count : base) < r.min) { return; }
+				if ((r.by === 'sum' ? base : count) < r.min) { return; }
 				if (r.type === 'ship') { ship = true; return; }
-				best = Math.max(best, r.type === 'percent' ? base * r.val / 100 : r.type === 'each' ? r.val * count : r.val);
+				best = Math.max(best, r.type === 'percent' ? base * r.val / 100 : r.type === 'each' ? r.val * count : r.val * times(r, count));
 			});
 			best = Math.floor(best * p + 0.5 + 1e-6) / p;
 			return { off: Math.max(0, Math.min(best, base - cut)), ship: ship };
 		}
+		// "For every 2" counts again at 4, 6 and 8.
+		function times(r, count) { return r.by === 'every' && r.type === 'fixed' ? Math.floor(count / r.min) : 1; }
 		function say(text, words) { return text.replace(/\{(\w+)\}/g, function (all, k) { return k in words ? words[k] : all; }); }
-		// What the customer has, and the nearest step that gives more.
+		// The card the customer touched last, or the first chosen one.
+		var lastPick = null, noted = '', summed = '';
+		function activeCard() {
+			var on = Array.from(form.querySelectorAll('[name="offer[]"]:checked')), at = on.indexOf(lastPick);
+			return on.length ? on[at < 0 ? 0 : at] : null;
+		}
+		// What the customer has, and the nearest step that gives more. It sits in the card, next to the quantity.
 		function dealNote(count, base, has, free) {
-			var box = form.querySelector('.of-deal'), next = null, got = [];
+			var box = form.querySelector('.of-deal'), next = null, got = [], pick = activeCard();
 			if (!box) { return; }
 			if (has.off) { got.push(say(d.msg.deal_off, { amount: money(has.off) })); }
 			if (has.ship) { got.push(d.msg.deal_ship); }
-			box.textContent = '';
-			if (got.length) { box.append(el('b', '', say(d.msg.deal_got, { gift: got.join(' + ') }))); }
 			(d.dealTip && base && !(coupon && !d.dealMix) ? d.deals : []).forEach(function (r) {
-				var qty = r.by === 'qty', gap = r.min - (qty ? count : base), one = base / count;
+				var qty = r.by !== 'sum', again = r.by === 'every' && r.type === 'fixed', gap = again ? r.min - count % r.min : r.min - (qty ? count : base), one = base / count;
 				if (gap <= 0) { return; }
 				// How much it would be worth there, to leave out steps that give nothing new.
-				var then = qty ? base + gap * one : r.min, worth = r.type === 'percent' ? then * r.val / 100 : r.type === 'each' ? r.val * (qty ? r.min : count) : r.val;
+				var then = qty ? base + gap * one : r.min, worth = r.type === 'percent' ? then * r.val / 100 : r.type === 'each' ? r.val * (qty ? r.min : count) : r.val * times(r, count + gap);
 				if (r.type === 'ship' ? free : worth <= has.off) { return; }
 				var far = qty ? gap * one : gap;
 				if (next && next.far <= far) { return; }
-				next = { far: far, text: say(qty ? d.msg.deal_qty : d.msg.deal_sum, { n: qty ? gap : money(gap), gift: r.type === 'ship' ? d.msg.deal_ship : say(d.msg.deal_off, { amount: r.type === 'percent' ? r.val + '%' : money(worth) }) }) };
+				// Packages may hold several pieces, so fewer of them can be enough.
+				var add = qty ? Math.ceil(gap / (pick && d.offers[pick.value].n || 1)) : 0;
+				next = { far: far, add: add, text: say(qty ? d.msg.deal_qty : d.msg.deal_sum, { n: qty ? add : money(gap), gift: r.type === 'ship' ? d.msg.deal_ship : say(d.msg.deal_off, { amount: r.type === 'percent' ? r.val + '%' : money(worth) }) }) };
 			});
-			if (next) { box.append(el('span', '', next.text)); }
+			// Redrawing for nothing can make the page jump while a finger is on the order button.
+			var now = JSON.stringify([got, next, pick && pick.value]);
+			if (now === noted) { return; }
+			noted = now;
+			var focus = box.contains(document.activeElement);
+			box.textContent = '';
+			if (got.length) { box.append(el('b', '', say(d.msg.deal_got, { gift: got.join(' + ') }))); }
+			if (next) {
+				var row = el('span', '', next.text), q = pick && form.elements['qty[' + pick.value + ']'];
+				box.append(row);
+				if (next.add && q) {
+					var b = el('button', '', say(d.msg.deal_add, { n: next.add }));
+					if (parseInt(q.value, 10) + next.add <= 50) {
+						b.type = 'button';
+						b.dataset.add = next.add;
+						box.append(b);
+					}
+				}
+			}
 			box.hidden = !box.childNodes.length;
+			if (pick && box.parentNode !== pick.closest('.of-offer')) { pick.closest('.of-offer').append(box); }
+			if (focus && box.querySelector('button')) { box.querySelector('button').focus({ preventScroll: true }); }
 		}
 		function draw() {
 			var sub = 0, free = false, lines = [], count = 0, base;
@@ -245,16 +273,20 @@
 				});
 			}
 			if (areas && areas.querySelector('.of-row,.of-wait')) { lines.push([d.msg.charge, free || (z && !ship) ? d.msg.free : z ? money(ship) : '—']); }
-			if (extra.off) { lines.push([d.msg.deal, '- ' + money(extra.off)]); }
-			if (off) { lines.push([d.msg.discount + ' (' + coupon.code.toUpperCase() + ')', '- ' + money(off)]); }
+			if (extra.off) { lines.push([d.msg.deal, '- ' + money(extra.off), 1]); }
+			if (off) { lines.push([d.msg.discount + ' (' + coupon.code.toUpperCase() + ')', '- ' + money(off), 1]); }
 			total = Math.round((sub - off - extra.off + ship) * 100) / 100;
 			gross = sub + ship; // A discount that arrives late is no reason to ask again. A new delivery charge is.
-			sum.textContent = '';
-			lines.concat([[d.msg.total, money(total)]]).forEach(function (l, i, all) {
-				var row = el('div', 'of-line' + (i === all.length - 1 ? ' of-total' : ''));
-				row.append(el('span', '', l[0]), el('span', '', l[1]));
-				sum.append(row);
-			});
+			lines.push([d.msg.total, money(total)]);
+			if (summed !== JSON.stringify(lines)) {
+				summed = JSON.stringify(lines);
+				sum.textContent = '';
+				lines.forEach(function (l, i, all) {
+					var row = el('div', 'of-line' + (i === all.length - 1 ? ' of-total' : l[2] ? ' of-off' : ''));
+					row.append(el('span', '', l[0]), el('span', '', l[1]));
+					sum.append(row);
+				});
+			}
 			if (!busy) { btn.textContent = d.button + (d.btnTotal ? ' - ' + money(total) : ''); }
 			var pm = form.querySelector('[name=payment_method]:checked');
 			form.querySelectorAll('.of-gwf').forEach(function (g) { g.hidden = !pm || g.dataset.gw !== pm.value; });
@@ -395,21 +427,23 @@
 		}
 
 		form.addEventListener('click', function (e) {
-			var b = e.target.closest('[data-step]'), card = e.target.closest('.of-offer');
+			var b = e.target.closest('[data-step],[data-add]'), card = e.target.closest('.of-offer');
 			// The whole card selects the package, not only its name.
-			if (card && !e.target.closest('label,.of-qty')) {
+			if (card && !e.target.closest('label,.of-qty,.of-deal')) {
 				var pick = card.querySelector('[name="offer[]"]');
 				if (!pick.disabled) { pick.click(); }
 			}
 			if (!b) { return; }
-			var i = b.parentNode.querySelector('input');
+			var i = card.querySelector('.of-qty input');
+			lastPick = card.querySelector('[name="offer[]"]');
 			touched = true;
-			i.value = Math.min(50, Math.max(1, (parseInt(i.value, 10) || 1) + parseInt(b.dataset.step, 10)));
+			i.value = Math.min(50, Math.max(1, (parseInt(i.value, 10) || 1) + parseInt(b.dataset.step || b.dataset.add, 10)));
 			draw();
 			keep();
 			recheck();
 		});
 		form.addEventListener('change', function (e) {
+			if (e.target.name === 'offer[]' && e.target.checked) { lastPick = e.target; }
 			draw();
 			keep();
 			if (/^(offer|bump)/.test(e.target.name)) { recheck(); } else if (e.target.name === 'district') { rates(); }

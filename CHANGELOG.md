@@ -4,6 +4,16 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-28
+
+### Added
+- Quantity Discounts: "For every". 200 off for every 2 gives 400 at 4 and 600 at 6. "Quantity is at least" still counts once.
+
+### Changed
+- The order form is more compact on phones and computers: smaller package cards, two delivery areas next to each other, and the summary beside the fields from 620 px form width.
+- The discount message is shorter and sits inside the chosen package, next to the quantity. Its button adds the missing quantity with one tap.
+- The coupon field opens with a tap on "কুপন কোড আছে?". With only one payment method, a short line replaces the selected box.
+
 ## [1.28.0] - 2026-12-28
 
 ### Added
@@ -130,6 +140,7 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 - First public release, with automatic updates from GitHub Releases.
 
 [Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.25.0...HEAD
+[1.29.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.29.0
 [1.28.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.28.0
 [1.27.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.27.0
 [1.26.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.26.0
