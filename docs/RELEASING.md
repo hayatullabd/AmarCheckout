@@ -9,7 +9,7 @@ A version reaches customers in two steps. A push publishes it for the test sites
 3. Run `python3 bin/checksums.py`.
 4. Push to `main`.
 
-The [Release workflow](../.github/workflows/release.yml) does nothing when the version already has a release. Otherwise it checks the syntax, builds `amarcheckout.zip`, compares it with `checksums.json`, and publishes a pre-release with the notes from the changelog.
+The [Release workflow](../.github/workflows/release.yml) does nothing when the version already has a release. Otherwise it first places test orders on WordPress and WooCommerce ([Orders workflow](../.github/workflows/orders.yml)). When one fails, nothing is published. Then it checks the syntax, builds `amarcheckout.zip`, compares it with `checksums.json`, and publishes a pre-release with the notes from the changelog.
 
 Sites with **AmarCheckout > Settings > Updates > This is my test site** install it within about an hour. All other sites ignore pre-releases.
 

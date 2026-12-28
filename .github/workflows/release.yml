@@ -1,5 +1,5 @@
 # Publishes a release when the version in amarcheckout.php is new.
-# It starts as a pre-release, which only test sites install. approve.yml sends it to every site.
+# Test orders must work first (orders.yml). It starts as a pre-release, which only test sites install. approve.yml sends it to every site.
 name: Release
 
 on:
@@ -13,7 +13,11 @@ permissions:
 concurrency: release
 
 jobs:
+  orders:
+    uses: ./.github/workflows/orders.yml
+
   release:
+    needs: orders
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

@@ -1,7 +1,7 @@
 === AmarCheckout ===
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 1.30.0
+Stable tag: 1.31.0
 License: GPLv2 or later
 
 One-page order forms for WooCommerce landing pages.

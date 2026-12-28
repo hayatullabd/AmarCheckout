@@ -336,21 +336,38 @@
 			var v = form.elements.phone.value.replace(/[০-৯]/g, function (c) { return c.charCodeAt(0) - 0x09E6; }).replace(/\D/g, '');
 			return d.bdPhone ? /^(00)?(88)?01[3-9]\d{8}$/.test(v) : v.length >= 7 && v.length <= 15;
 		}
+		function boxOf(name) { var f = name && form.querySelector('[name="' + name + '"]'); return f ? f.closest('.of-field,.of-set') : null; }
+		// The reason stands right under the field, where the customer looks.
+		function mark(name, msg) {
+			var box = boxOf(name), old = box && box.querySelector('.of-why');
+			if (!box) { return; }
+			box.classList.toggle('of-bad', !!msg);
+			box.querySelectorAll('[name="' + name + '"]').forEach(function (e) {
+				if (msg) { e.setAttribute('aria-invalid', 'true'); e.setAttribute('aria-describedby', root.id + '-why-' + name); } else { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); }
+			});
+			if (!msg) { if (old) { old.remove(); } return; }
+			if (!old) {
+				old = el('span', 'of-why');
+				old.id = root.id + '-why-' + name;
+				old.setAttribute('role', 'alert');
+				box.append(old);
+			}
+			if (old.textContent !== msg) { old.textContent = msg; }
+		}
 		function clear() {
 			err.hidden = true;
-			form.querySelectorAll('.of-bad').forEach(function (n) { n.classList.remove('of-bad'); });
+			form.querySelectorAll('.of-bad [name]').forEach(function (n) { mark(n.name, ''); });
 		}
 		function fail(msg, field) {
-			clear();
+			mark(field, msg);
+			var box = boxOf(field), f = box && box.querySelector('[name="' + field + '"]');
 			err.textContent = msg;
-			err.hidden = false;
-			var f = field && form.querySelector('[name="' + field + '"]');
-			if (f) {
-				if (f.closest('.of-fold')) { f.closest('.of-fold').open = true; }
-				f.closest('.of-field,.of-set').classList.add('of-bad');
+			err.hidden = !!box;
+			if (box) {
+				if (box.closest('.of-fold')) { box.closest('.of-fold').open = true; }
 				f.focus({ preventScroll: true });
 			}
-			(f ? f.closest('.of-field,.of-set') : err).scrollIntoView({ block: 'center', behavior: 'smooth' });
+			(box || err).scrollIntoView({ block: 'center', behavior: 'smooth' });
 		}
 		// A lone radio button has a value even when it is not chosen, so ask for the chosen one.
 		function answer(x) {
@@ -378,15 +395,24 @@
 			if (min) { e.min = min + (more ? 'T00:00' : ''); }
 			if (max) { e.max = max + (more ? 'T23:59' : ''); }
 		});
+		// What is wrong with one answer. An empty one only counts when the customer wants to order.
+		function wrong(f, ordering) {
+			var v = answer(f).trim();
+			if (!v) { return f.req && ordering ? d.msg.required.replace('{field}', f.label) : ''; }
+			if (f.n === 'phone' && !phoneOk()) { return d.msg.phone; }
+			if (f.type === 'email' && !/^\S+@\S+\.\S+$/.test(v)) { return d.msg.email; }
+			return outside(f, v);
+		}
+		// Shows every mistake at once and returns the first.
 		function check() {
 			if (!form.querySelector('[name="offer[]"]:checked')) { return [d.msg.offer]; }
-			for (var i = 0; i < d.fields.length; i++) {
-				var f = d.fields[i], v = answer(f).trim();
-				if (f.req && !v) { return [d.msg.required.replace('{field}', f.label), f.n]; }
-				if (outside(f, v)) { return [outside(f, v), f.n]; }
-				if (f.n === 'phone' && !phoneOk()) { return [d.msg.phone, f.n]; }
-				if (f.type === 'email' && v && !/^\S+@\S+\.\S+$/.test(v)) { return [d.msg.email, f.n]; }
-			}
+			var first = null;
+			d.fields.forEach(function (f) {
+				var why = wrong(f, true);
+				mark(f.n, why);
+				if (why && !first) { first = [why, f.n]; }
+			});
+			if (first) { return first; }
 			var none = form.querySelector('.of-areas .of-wait');
 			if (none) { return [none.textContent, form.elements.district ? 'district' : '']; }
 			if (form.querySelector('[name=shipping]') && !form.querySelector('[name=shipping]:checked')) { return [d.msg.shipping, 'shipping']; }
@@ -458,8 +484,30 @@
 			var title = document.title;
 			document.addEventListener('visibilitychange', function () { document.title = document.hidden ? d.tabText : title; });
 		}
-		form.addEventListener('input', function () {
-			if (!err.hidden) { clear(); }
+		// A mistake shows when the customer leaves the field, and goes away as soon as it is right.
+		var pressing = false, waiting = null;
+		function look() {
+			if (!waiting || pressing) { return; }
+			var f = waiting;
+			waiting = null;
+			if (!busy && !ordered) { mark(f.n, wrong(f, false)); }
+		}
+		function fieldOf(e) { return d.fields.filter(function (f) { return f.n === e.target.name; })[0]; }
+		// The message moves what is below it. Never while a finger is on the order button, or the tap would miss.
+		document.addEventListener('pointerdown', function () { pressing = true; }, true);
+		['pointerup', 'pointercancel'].forEach(function (t) { document.addEventListener(t, function () { pressing = false; setTimeout(look, 250); }, true); });
+		form.addEventListener('focusout', function (e) {
+			var f = fieldOf(e);
+			if (f && f.type !== 'radio' && f.type !== 'checkbox') { waiting = f; setTimeout(look, 250); }
+		});
+		function better(e) {
+			var f = fieldOf(e), box = f ? boxOf(f.n) : e.target.name === 'shipping' ? boxOf('shipping') : null;
+			if (box && box.classList.contains('of-bad') && !(f && wrong(f, true))) { mark(e.target.name, ''); }
+		}
+		form.addEventListener('change', better);
+		form.addEventListener('input', function (e) {
+			better(e);
+			err.hidden = true;
 			if (!started) { started = true; document.dispatchEvent(new CustomEvent('amarco:start', { detail: { value: total } })); }
 			touched = true;
 			clearTimeout(timer);
@@ -540,6 +588,8 @@
 			if (busy) { return; }
 			// No real orders from inside the Elementor editor.
 			if (window.elementorFrontend && window.elementorFrontend.isEditMode && window.elementorFrontend.isEditMode()) { return; }
+			waiting = null;
+			err.hidden = true;
 			var bad = check();
 			if (bad) { fail(bad[0], bad[1]); return; }
 			clear();

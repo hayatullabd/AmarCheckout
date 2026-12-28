@@ -27,4 +27,11 @@ for f in assets/*.js; do node --check "$f"; done
 python3 bin/checksums.py
 ```
 
-Place a test order, and add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md). Maintainers will find the release steps in [docs/RELEASING.md](docs/RELEASING.md).
+The browser tests place real orders on a throwaway site. They need PHP, MariaDB and `pip install playwright`:
+
+```sh
+tests/setup.sh
+python3 tests/test_orders.py
+```
+
+Add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md). Maintainers will find the release steps in [docs/RELEASING.md](docs/RELEASING.md).

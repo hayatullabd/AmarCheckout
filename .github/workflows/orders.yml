@@ -1,0 +1,46 @@
+# Real orders on WordPress and WooCommerce. The release waits for it.
+name: Orders
+
+on:
+  push:
+    branches-ignore: [main] # On main the release workflow calls it.
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  orders:
+    name: Test orders
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mysqli, intl, mbstring, gd
+          coverage: none
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the browser
+        run: |
+          pip install playwright==1.49.1
+          playwright install --with-deps chromium
+      - name: Start the test site
+        run: tests/setup.sh
+      - name: Place orders
+        run: python3 tests/test_orders.py
+      - name: Server log
+        if: failure()
+        run: tail -n 40 /tmp/amarco-server.log /tmp/amarco-test/debug.log || true

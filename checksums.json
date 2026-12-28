@@ -1,11 +1,11 @@
 {
- "version": "1.30.0",
+ "version": "1.31.0",
  "files": {
-  "amarcheckout.php": "dc2324dd00f5f169698d7e09b99a42729ac7928dc7d6aa953a31ef9f411e8a37",
+  "amarcheckout.php": "10d7ecd92ed1855f29d5161babafc3c6f8eaca5edab29b8e7f588aeecfc6ee74",
   "assets/admin.css": "81f884c20263407d828df5859f397d24aa2f09504b8386c272a67cf74ccd98cd",
   "assets/admin.js": "d7b7ae1d0fce9ed0f68609adbbf5718a0ecb2fec91afbe235deee042ee9fbf44",
-  "assets/front.css": "8f5bbd0c4ba732b4d21ea05d9b8d4c52a589ed1bc99f258162d608cb7db7f549",
-  "assets/front.js": "def360f9b23315639c431be91ace38403a977c8e802f4551b11befb3b7846b3b",
+  "assets/front.css": "f54196979d29ca8c65f1e71b2d9053568140c77f31cbc40cce50555e4ea29140",
+  "assets/front.js": "7f61182abd6a74bbd5060ffd648c9bc824b345dc8404b0c6c7e882858fcd814d",
   "assets/icon.png": "e94810d4857b21bc0d454456cdbd6cabb12b9675a269c45ca35e155dbfad6b8c",
   "assets/index.php": "bfca0de9c65a870d7acb3a36c86498a338e5beaa101e686ada6e3a21b67b7552",
   "assets/inter-license.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
@@ -26,12 +26,12 @@
   "includes/class-amarcheckout-thankyou.php": "bb57468ce36d1acd13fcd29d31c55025a66fb15726c6bc7d5a3de1582ad0447b",
   "includes/class-amarcheckout-tools.php": "2b3f93ba91f080a11e2db7035a2ef9dc98fbb76e39db86710acb78523e37f1e0",
   "includes/class-amarcheckout-track-cart.php": "84cd28945a3cae5b38feda0241872094e56f3734ee49c8a1917d230f9cb3d9a3",
-  "includes/class-amarcheckout-track.php": "6bba7071fa1f0ad4247fc1d0f63e47919d1bd2c35d8fe8cadade482ff4777f33",
+  "includes/class-amarcheckout-track.php": "9bb1f9909d3a547939732696e8bd3c2e708fb2a01a21abb6accff0086ac5af21",
   "includes/class-amarcheckout-updates.php": "7cdfb4bbb8f696ad2bb034a5ff1bcf3a6c0b60bc8b4f3e7c267b06a9226ea0c7",
   "includes/index.php": "bfca0de9c65a870d7acb3a36c86498a338e5beaa101e686ada6e3a21b67b7552",
   "includes/step-template.php": "5814e915dd53c1cfe46acf5f8fdcda9a5fa6bb2a8f7f463e94cda1c96e624ef7",
   "index.php": "bfca0de9c65a870d7acb3a36c86498a338e5beaa101e686ada6e3a21b67b7552",
-  "readme.txt": "d00e30ff9b7c5bcc20e0f9218e949e6f7c9e2f177c0ecb4342d327979a5ce223",
+  "readme.txt": "b7389d4997de00b05ff0b4decc883778721d7b83a93b89e0f1f5f357c270080c",
   "uninstall.php": "ff9a49d1749419a5b4863ba79c5c58c90af37b31697319dc15d2381d6a6b0cdc"
  }
 }

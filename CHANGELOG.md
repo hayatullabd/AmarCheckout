@@ -4,6 +4,16 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-28
+
+### Changed
+- A mistake is explained right under its field instead of at the end of the form, for all fields at once.
+- A wrong phone number, email, number or date is pointed out when the customer leaves the field, and the message goes away when it is right.
+- The order page no longer makes the browser fetch about 45 WooCommerce files (870 KB before compression) that it never uses. Tracking plugins still see the page as the checkout.
+
+### Added
+- Every release is tested with real orders on WordPress and WooCommerce before it is published.
+
 ## [1.30.0] - 2026-12-28
 
 ### Added
@@ -146,6 +156,7 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 - First public release, with automatic updates from GitHub Releases.
 
 [Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.25.0...HEAD
+[1.31.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.31.0
 [1.30.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.30.0
 [1.29.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.29.0
 [1.28.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.28.0

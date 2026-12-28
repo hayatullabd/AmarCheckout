@@ -11,6 +11,7 @@ defined( 'ABSPATH' ) || exit;
 class AmarCheckout_Track {
 
 	private static $on    = false;
+	private static $pause = false;
 	private static $ours  = null;
 	private static $saved = null;
 	private static $had   = array();
@@ -57,6 +58,22 @@ class AmarCheckout_Track {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'no_woo_scripts' ), 9999 );
 		add_action( 'wp_footer', array( __CLASS__, 'form_hooks' ), 1 );
 		add_action( 'shutdown', array( __CLASS__, 'off' ), -9999 ); // Also when a page ends early.
+		// With a cart, WooCommerce has the browser fetch its own cart and checkout scripts in advance: 45 files that this
+		// form never uses. So it looks at the visitor's real cart for that one question.
+		add_filter( 'wp_resource_hints', function ( $urls ) {
+			if ( self::$on ) {
+				self::off();
+				self::$pause = true;
+			}
+			return $urls;
+		}, 9 );
+		add_filter( 'wp_resource_hints', function ( $urls ) {
+			if ( self::$pause ) {
+				self::$pause = false;
+				self::on();
+			}
+			return $urls;
+		}, 11 );
 	}
 
 	public static function on() {
