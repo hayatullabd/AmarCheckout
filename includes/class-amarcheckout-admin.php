@@ -548,7 +548,7 @@ class AmarCheckout_Admin {
 				<div class="ac-f ac-half"><label>Hint inside the box</label><input type="text" name="<?php echo esc_attr( $n ); ?>[ph]" value="<?php echo esc_attr( $f['ph'] ); ?>"></div>
 				<?php if ( $own ) : ?>
 				<div class="ac-f"><label>Type</label><select class="ac-type" name="<?php echo esc_attr( $n ); ?>[type]"><?php foreach ( AmarCheckout_Flow::custom_types() as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $f['type'], $k ); ?>><?php echo esc_html( $l ); ?></option><?php endforeach; ?></select></div>
-				<div class="ac-f ac-opts"<?php echo 'select' === $f['type'] ? '' : ' hidden'; ?>><label>Choices, one per line</label><textarea rows="3" name="<?php echo esc_attr( $n ); ?>[options]"><?php echo esc_textarea( $f['options'] ); ?></textarea></div>
+				<div class="ac-f ac-opts"<?php echo AmarCheckout_Flow::has_choices( $f['type'] ) ? '' : ' hidden'; ?>><label>Choices, one per line</label><textarea rows="3" name="<?php echo esc_attr( $n ); ?>[options]"><?php echo esc_textarea( $f['options'] ); ?></textarea></div>
 				<?php endif; ?>
 				<div class="ac-f ac-inline"><?php echo self::switcher( $n . '[half]', (bool) $f['half'], 'Half width' ); // phpcs:ignore ?><?php if ( $own ) : ?><button type="button" class="ac-del">Remove</button><?php endif; ?></div>
 			</div>
@@ -903,7 +903,7 @@ class AmarCheckout_Admin {
 			echo '<div class="ac-f' . ( $f['half'] ? ' ac-half' : '' ) . '"><label for="' . esc_attr( $id ) . '">' . esc_html( $f['label'] ) . ( $f['req'] ? ' <em class="ac-miss"' . ( '' === $x ? '' : ' hidden' ) . '>Missing</em>' : '' ) . '</label>';
 			if ( 'textarea' === $f['type'] ) {
 				echo '<textarea rows="2" ' . $attr . '>' . esc_textarea( $x ) . '</textarea>'; // phpcs:ignore
-			} elseif ( in_array( $f['type'], array( 'select', 'district' ), true ) ) {
+			} elseif ( in_array( $f['type'], array( 'select', 'radio', 'district' ), true ) ) {
 				$opts = AmarCheckout_Flow::options( $f );
 				$opts = 'district' === $f['type'] ? AmarCheckout_Checkout::districts() : array_combine( $opts, $opts );
 				echo '<select ' . $attr . '><option value="">Choose</option>'; // phpcs:ignore

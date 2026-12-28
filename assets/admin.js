@@ -290,7 +290,7 @@ jQuery(function ($) {
 	}).on('change', '.ac-on', function () {
 		$(this).closest('.ac-row').toggleClass('ac-off', !this.checked);
 	}).on('change', '.ac-type', function () {
-		$(this).closest('.ac-body').find('.ac-opts').prop('hidden', this.value !== 'select');
+		$(this).closest('.ac-body').find('.ac-opts').prop('hidden', this.value !== 'select' && this.value !== 'radio');
 	});
 
 	/* paired inputs */

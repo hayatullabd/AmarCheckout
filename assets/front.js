@@ -281,10 +281,16 @@
 			}
 			(f ? f.closest('.of-field,.of-set') : err).scrollIntoView({ block: 'center', behavior: 'smooth' });
 		}
+		// A lone radio button has a value even when it is not chosen, so ask for the chosen one.
+		function answer(x) {
+			var e = form.elements[x.n];
+			if (x.type === 'radio') { e = form.querySelector('[name="' + x.n + '"]:checked'); return e ? e.value : ''; }
+			return x.type === 'checkbox' ? (e.checked ? '1' : '') : e.value;
+		}
 		function check() {
 			if (!form.querySelector('[name="offer[]"]:checked')) { return [d.msg.offer]; }
 			for (var i = 0; i < d.fields.length; i++) {
-				var f = d.fields[i], e = form.elements[f.n], v = f.type === 'checkbox' ? (e.checked ? '1' : '') : e.value.trim();
+				var f = d.fields[i], v = answer(f).trim();
 				if (f.req && !v) { return [d.msg.required.replace('{field}', f.label), f.n]; }
 				if (f.n === 'phone' && !phoneOk()) { return [d.msg.phone, f.n]; }
 				if (f.type === 'email' && v && !/^\S+@\S+\.\S+$/.test(v)) { return [d.msg.email, f.n]; }
@@ -371,9 +377,8 @@
 			if (!touched || ordered) { return; }
 			var f = {}, me = {}, q = {};
 			d.fields.forEach(function (x) {
-				var e = form.elements[x.n];
-				if (!e) { return; }
-				f[x.n] = x.type === 'checkbox' ? (e.checked ? '1' : '') : e.value;
+				if (!form.elements[x.n]) { return; }
+				f[x.n] = answer(x);
 				if (ME.indexOf(x.n) > -1) { me[x.n] = f[x.n]; }
 			});
 			form.querySelectorAll('[name^="qty["]').forEach(function (e) { q[e.name] = e.value; });
@@ -393,7 +398,9 @@
 				var e = form.elements[x.n], v = vals[x.n];
 				// Never over something the browser or the customer already filled in.
 				if (!e || typeof v !== 'string' || !v) { return; }
-				if (x.type === 'checkbox') { e.checked = true; } else if (!e.value) { e.value = v; if (e.tagName === 'SELECT' && e.selectedIndex < 0) { e.value = ''; } }
+				if (x.type === 'radio') {
+					if (!answer(x)) { form.querySelectorAll('[name="' + x.n + '"]').forEach(function (r) { r.checked = r.value === v; }); }
+				} else if (x.type === 'checkbox') { e.checked = true; } else if (!e.value) { e.value = v; if (e.tagName === 'SELECT' && e.selectedIndex < 0) { e.value = ''; } }
 			});
 		}
 		function restore() {

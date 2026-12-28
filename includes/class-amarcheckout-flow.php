@@ -139,7 +139,12 @@ class AmarCheckout_Flow {
 	}
 
 	public static function custom_types() {
-		return array( 'text' => 'Short text', 'textarea' => 'Long text', 'number' => 'Number', 'date' => 'Date', 'select' => 'Dropdown list', 'checkbox' => 'Tick box' );
+		return array( 'text' => 'Short text', 'textarea' => 'Long text', 'number' => 'Number', 'date' => 'Date', 'select' => 'Dropdown list', 'radio' => 'Bullet points (choose one)', 'checkbox' => 'Tick box' );
+	}
+
+	/** Types whose answer is one of the owner's choices. */
+	public static function has_choices( $type ) {
+		return in_array( $type, array( 'select', 'radio' ), true );
 	}
 
 	/** Field list for new flows, and for flows saved before the field editor existed. */

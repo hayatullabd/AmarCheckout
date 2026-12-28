@@ -146,7 +146,10 @@ body.amarco-ty-page{margin:0;background:#f3f4f2}
 .amarco .of-sub{text-align:center;margin:-8px 0 18px}
 .amarco .of-note{text-align:center;font-size:.9em;color:var(--of-soft);margin:10px 0 0}
 .amarco .of-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
-.amarco .of-field{grid-column:1/-1}
+.amarco :is(.of-field,.of-choice){grid-column:1/-1}
+.amarco .of-choice i{color:#b3261e;font-style:normal}
+.amarco .of-choice .of-row{cursor:pointer}
+.amarco .of-choice .of-row span{min-width:0;overflow-wrap:anywhere}
 @container (min-width:340px){.amarco .of-half{grid-column:span 1}}
 .amarco .of-field .of-tickbox{display:flex;gap:10px;align-items:flex-start;font-weight:400}
 .amarco .of-field .of-tickbox input{display:block;width:20px;min-height:0;height:20px;padding:0}

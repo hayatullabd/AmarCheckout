@@ -164,7 +164,7 @@ class AmarCheckout_Cartflows {
 			$ph  = is_scalar( $r['placeholder'] ?? '' ) ? (string) ( $r['placeholder'] ?? '' ) : '';
 			$row = array(
 				'key'     => $own ? $own : 'c_' . substr( md5( (string) $key ), 0, 8 ),
-				'type'    => array( 'textarea' => 'textarea', 'select' => 'select', 'radio' => 'select', 'checkbox' => 'checkbox', 'number' => 'number', 'date' => 'date', 'datetime-local' => 'date' )[ is_string( $r['type'] ?? '' ) ? $r['type'] ?? '' : '' ] ?? 'text',
+				'type'    => array( 'textarea' => 'textarea', 'select' => 'select', 'radio' => 'radio', 'checkbox' => 'checkbox', 'number' => 'number', 'date' => 'date', 'datetime-local' => 'date' )[ is_string( $r['type'] ?? '' ) ? $r['type'] ?? '' : '' ] ?? 'text',
 				'label'   => $label,
 				'ph'      => '' !== $ph || ! $own ? $ph : $built[ $own ][2],
 				'on'      => $on ? 1 : 0,

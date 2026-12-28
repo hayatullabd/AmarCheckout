@@ -4,6 +4,14 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-28
+
+### Added
+- Field Editor: new type "Bullet points (choose one)". Customers see all choices as a list and tap one. The answer appears in the order, the order email and the thank you page.
+
+### Changed
+- Radio button fields from CartFlows are imported as bullet points instead of a dropdown list.
+
 ## [1.25.0] - 2026-12-26
 
 ### Added
@@ -103,6 +111,7 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 - First public release, with automatic updates from GitHub Releases.
 
 [Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.25.0...HEAD
+[1.26.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.26.0
 [1.25.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.25.0
 [1.21.1]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.21.1
 [1.19.3]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.19.3

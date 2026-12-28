@@ -247,7 +247,7 @@ class AmarCheckout_Checkout {
 	public static function fields( $flow ) {
 		$out = array();
 		foreach ( $flow['fields'] as $f ) {
-			if ( ! $f['on'] || ( 'district' === $f['type'] && ! self::districts() ) || ( 'select' === $f['type'] && ! AmarCheckout_Flow::options( $f ) ) ) {
+			if ( ! $f['on'] || ( 'district' === $f['type'] && ! self::districts() ) || ( AmarCheckout_Flow::has_choices( $f['type'] ) && ! AmarCheckout_Flow::options( $f ) ) ) {
 				continue;
 			}
 			$f['name'] = 0 === strpos( $f['key'], 'c_' ) ? 'amarco_' . $f['key'] : $f['key'];
@@ -265,6 +265,14 @@ class AmarCheckout_Checkout {
 		$class = 'of-field' . ( $f['half'] ? ' of-half' : '' );
 		if ( 'checkbox' === $f['type'] ) {
 			echo '<p class="' . $class . '"><label class="of-tickbox" for="' . esc_attr( $id ) . '"><input type="checkbox" value="1" ' . $attr . '><span>' . esc_html( $f['label'] ) . $star . '</span></label></p>'; // phpcs:ignore
+			return;
+		}
+		if ( 'radio' === $f['type'] ) {
+			echo '<fieldset class="of-set of-choice' . ( $f['half'] ? ' of-half' : '' ) . '" role="radiogroup"' . ( $f['req'] ? ' aria-required="true"' : '' ) . '><legend>' . esc_html( $f['label'] ) . $star . '</legend>'; // phpcs:ignore
+			foreach ( array_unique( AmarCheckout_Flow::options( $f ) ) as $o ) {
+				echo '<label class="of-row"><input type="radio" name="' . esc_attr( $f['name'] ) . '" value="' . esc_attr( $o ) . '"><span>' . esc_html( $o ) . '</span></label>';
+			}
+			echo '</fieldset>';
 			return;
 		}
 		echo '<p class="' . $class . '"><label for="' . esc_attr( $id ) . '">' . esc_html( $f['label'] ) . $star . '</label>'; // phpcs:ignore
@@ -379,7 +387,7 @@ class AmarCheckout_Checkout {
 				}
 			} elseif ( 'district' === $f['type'] && ! isset( $states[ $v ] ) ) {
 				$v = '';
-			} elseif ( 'select' === $f['type'] && ! in_array( $v, AmarCheckout_Flow::options( $f ), true ) ) {
+			} elseif ( AmarCheckout_Flow::has_choices( $f['type'] ) && ! in_array( $v, AmarCheckout_Flow::options( $f ), true ) ) {
 				$v = '';
 			} elseif ( 'email' === $f['type'] && '' !== $v && ! is_email( $v ) ) {
 				if ( $strict ) {
