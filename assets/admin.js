@@ -151,6 +151,16 @@ jQuery(function ($) {
 		document.head.append(s);
 	});
 
+	/* Meta test event */
+	$('.ac-pixeltest').on('click', function () {
+		var $b = $(this).prop('disabled', true), $out = $('.ac-pixelresult').text('Sending...').css('color', '');
+		$.post(ajaxurl, { action: 'amarco_pixel_test', nonce: amarcoAdmin.nonce }).always(function (r) {
+			var ok = r && r.success, m = r && r.data && r.data.message;
+			$b.prop('disabled', false);
+			$out.text(m || 'No answer. Try again.').css('color', ok ? '#086239' : '#b3261e');
+		});
+	});
+
 	if (!$form.length) { return; }
 
 	/* tabs */

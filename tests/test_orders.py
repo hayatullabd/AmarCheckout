@@ -1,4 +1,5 @@
 """Places real orders in a browser on the test site. Start tests/setup.sh first, then run: python3 tests/test_orders.py"""
+import hashlib
 import json
 import os
 import re
@@ -29,11 +30,12 @@ class Shop:
     def __init__(self, browser):
         self.browser, self.errors = browser, []
 
-    def open(self, **settings):
+    def open(self, url='', **settings):
         self.at = site('flow', settings)
         self.page = self.browser.new_context(viewport={'width': 390, 'height': 844}).new_page()
         self.page.on('pageerror', lambda e: self.errors.append(str(e)))
-        self.page.goto(self.at['url'])
+        self.page.route(re.compile(r'facebook\.net|googletagmanager|tiktok\.com'), lambda r: r.abort())
+        self.page.goto(self.at['url'] + url)
         self.page.wait_for_timeout(300)
         return self.page
 
@@ -217,8 +219,116 @@ def save_in_admin(s):
     same('saving without a change changes nothing', s.order()['total'], 870.0)
 
 
+TRACK = {'fb': '123456789', 'fb_token': 'good', 'gtm': 'GTM-TEST1', 'ga': 'G-TEST1', 'tt': 'CTESTTESTTEST', 'track_all': 1}
+
+
+def sent(page):
+    """Events in the browser, as (tool, event, value, event ID). The real tools never load here."""
+    return page.evaluate('''() => {
+        const out = [], list = x => Array.from(x);
+        list(fbq.queue).map(list).filter(a => a[0] === 'track' && a[1] !== 'PageView').forEach(a => out.push(['fb', a[1], a[2].value, a[3].eventID]));
+        list(dataLayer).forEach(a => { if (a.event_id) { out.push(['gtm', a.event, a.ecommerce.value, a.event_id]); } else if (a[0] === 'event') { out.push(['ga', a[1], a[2].value, null]); } });
+        list(ttq).filter(a => a[0] === 'track').forEach(a => out.push(['tt', a[1], a[2].value, a[3].event_id]));
+        return out;
+    }''')
+
+
+def names(events, tool):
+    return [e[1] for e in events if e[0] == tool]
+
+
+def tracking_of_a_flow(s):
+    site('settings', TRACK)
+    site('meta')
+    p = s.open(url='?fbclid=Click_1-x&utm_source=facebook&utm_campaign=winter', deals=[FIX2])
+    s.plus(1)
+    s.fill()
+    p.wait_for_timeout(500)
+    e = sent(p)
+    same('Meta in the browser', names(e, 'fb'), ['ViewContent', 'AddToCart', 'InitiateCheckout'])
+    same('data layer', names(e, 'gtm'), ['view_item', 'add_to_cart', 'begin_checkout'])
+    same('Google Analytics', names(e, 'ga'), ['view_item', 'add_to_cart', 'begin_checkout'])
+    same('TikTok', names(e, 'tt'), ['ViewContent', 'AddToCart', 'InitiateCheckout'])
+    same('value of the cart after the discount', e[[x[1] for x in e].index('AddToCart')][2], 870)
+    m = site('meta')
+    same('Meta from the server', sorted((x['event_name'], x['event_id']) for x in m), sorted((x[1], x[3]) for x in e if x[0] == 'fb'))
+    o = s.order()
+    e = sent(s.page)
+    same('one purchase each', [(x[0], x[1], x[2]) for x in e], [('fb', 'Purchase', 870), ('gtm', 'purchase', 870), ('ga', 'purchase', 870), ('tt', 'CompletePayment', 870)])
+    s.page.reload()
+    same('none after a refresh', sent(s.page), [])
+    site('queue')
+    m = site('meta')
+    same('purchases from the server', [(x['event_name'], x['event_id'], x['custom_data']['value'], x['custom_data']['currency']) for x in m], [('Purchase', f"order-{o['id']}", 870, 'BDT')])
+    same('same event ID', e[0][3], m[0]['event_id'])
+    who = m[0]['user_data']
+    same('ad click', who['fbc'].endswith('.Click_1-x'), True)
+    same('phone, hashed with the country code', who['ph'], hashlib.sha256(('88' + s.phone).encode()).hexdigest())
+    same('nothing readable', s.phone in json.dumps(m) or 'Rahim' in json.dumps(m), False)
+    site('status', {'id': o['id'], 'to': 'completed'})
+    site('queue')
+    same('no second purchase', site('meta'), [])
+
+
+def tracking_of_the_shop(s):
+    site('settings', TRACK)
+    s.open()
+    p = s.page
+    site('meta')
+    p.goto(SITE + '/product/product-b/')
+    p.wait_for_timeout(300)
+    same('product page', [x[1:3] for x in sent(p)][0], ['ViewContent', 900])
+    p.click('.single_add_to_cart_button')
+    p.wait_for_load_state()
+    p.wait_for_timeout(300)
+    same('add to cart', 'AddToCart' in names(sent(p), 'fb'), True)
+    p.goto(SITE + '/checkout/')
+    p.wait_for_timeout(500)
+    same('normal checkout', names(sent(p), 'fb'), ['InitiateCheckout'])
+    same('server', sorted(x['event_name'] for x in site('meta') if x['event_name'] != 'ViewContent'), ['AddToCart', 'InitiateCheckout'])
+    site('settings', dict(TRACK, track_all=0))
+    p.goto(SITE + '/product/product-b/')
+    same('off outside the flows', p.evaluate('typeof fbq'), 'undefined')
+
+
+def meta_refuses(s):
+    site('settings', dict(TRACK, fb_token='bad'))
+    s.open()
+    s.order()
+    site('queue')
+    same('nothing arrived', site('meta'), [])
+    site('settings', TRACK)
+    site('queue')
+    same('sent again later', len(site('meta')), 1)
+
+
+def no_tracking_without_ids(s):
+    p = s.open()
+    same('no script', p.locator('script[src*="track.js"]').count(), 0)
+
+
+def real_sales(s):
+    ids = []
+    for _ in range(4):
+        s.open(url='?utm_source=facebook&utm_campaign=sales-test')
+        ids.append(s.order()['id'])
+    site('status', {'id': ids[0], 'to': 'completed'})
+    site('status', {'id': ids[1], 'to': 'cancelled'})
+    site('status', {'id': ids[2], 'to': 'refunded'})
+
+    def row():
+        return [(int(r['n']), int(r['o']), int(r['d']), int(r['x']), float(r['v'])) for r in site('sales')['campaigns'] if r['campaign'] == 'sales-test']
+    same('orders, open, delivered, lost, sales', row(), [(4, 1, 1, 2, 1140.0)])
+    before = site('sales')['states']
+    same('value of returned orders', before['returned'], [1, 570])
+    site('forget_sales')
+    site('queue')
+    same('orders from before are read', (site('sales')['ready'], site('sales')['states']), (True, before))
+
+
 TESTS = [plain_order, every_two, at_least_two, best_rule_and_free_delivery, add_button, coupon_bump_and_discount, coupon_instead_of_discount, upsell,
-         forged_total, mistakes_under_the_field, refresh_keeps_answers, page_is_light, incomplete_order, save_in_admin]
+         forged_total, mistakes_under_the_field, refresh_keeps_answers, page_is_light, incomplete_order, save_in_admin,
+         tracking_of_a_flow, tracking_of_the_shop, meta_refuses, no_tracking_without_ids, real_sales]
 
 if __name__ == '__main__':
     failed = 0
@@ -228,6 +338,7 @@ if __name__ == '__main__':
             if len(sys.argv) > 1 and t.__name__ not in sys.argv[1:]:
                 continue
             shop = Shop(browser)
+            site('settings')
             try:
                 t(shop)
                 same('JavaScript errors', shop.errors, [])

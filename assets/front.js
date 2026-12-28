@@ -193,6 +193,17 @@
 		function times(r, count) { return r.by === 'every' && r.type === 'fixed' ? Math.floor(count / r.min) : 1; }
 		function say(text, words) { return text.replace(/\{(\w+)\}/g, function (all, k) { return k in words ? words[k] : all; }); }
 		// The card the customer touched last, or the first chosen one.
+		// Tells tracking scripts what is chosen now.
+		var told = false;
+		function tell(name) {
+			var items = Array.from(form.querySelectorAll('[name="offer[]"]:checked')).map(function (i) {
+				var o = d.offers[i.value], q = form.elements['qty[' + i.value + ']'];
+				return Object.assign({}, o.item, { q: o.item.q * (q ? parseInt(q.value, 10) || 1 : 1) });
+			});
+			document.dispatchEvent(new CustomEvent(name, { detail: { value: total, items: items } }));
+		}
+		// Choosing a package or a quantity is this form's "Add to cart". Once is enough.
+		function picked() { if (!told) { told = true; tell('amarco:pick'); } }
 		var lastPick = null, noted = '', summed = '';
 		function activeCard() {
 			var on = Array.from(form.querySelectorAll('[name="offer[]"]:checked')), at = on.indexOf(lastPick);
@@ -465,12 +476,14 @@
 			touched = true;
 			i.value = Math.min(50, Math.max(1, (parseInt(i.value, 10) || 1) + parseInt(b.dataset.step || b.dataset.add, 10)));
 			draw();
+			picked();
 			keep();
 			recheck();
 		});
 		form.addEventListener('change', function (e) {
 			if (e.target.name === 'offer[]' && e.target.checked) { lastPick = e.target; }
 			draw();
+			if (e.target.name === 'offer[]') { picked(); }
 			keep();
 			if (/^(offer|bump)/.test(e.target.name)) { recheck(); } else if (e.target.name === 'district') { rates(); }
 		});
@@ -508,7 +521,7 @@
 		form.addEventListener('input', function (e) {
 			better(e);
 			err.hidden = true;
-			if (!started) { started = true; document.dispatchEvent(new CustomEvent('amarco:start', { detail: { value: total } })); }
+			if (!started) { started = true; tell('amarco:start'); }
 			touched = true;
 			clearTimeout(timer);
 			timer = setTimeout(function () { keep(); lead(); }, 1000);

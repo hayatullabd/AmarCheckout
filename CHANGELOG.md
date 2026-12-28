@@ -4,6 +4,17 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-28
+
+### Added
+- Complete tracking without another plugin, under Settings > Integrations: Meta Pixel with Conversions API, Google Tag Manager with a filled data layer, Google Analytics 4 and TikTok.
+- Meta gets views, carts, checkouts and purchases from the server too, with the same event ID as the browser. A purchase that Meta does not accept is sent again, up to four times.
+- "Track the whole shop" also covers product pages, Add to cart, the cart, the normal checkout and its orders.
+- Analytics: what became of the orders (in progress, delivered, cancelled, returned), and orders and sales by campaign.
+
+### Changed
+- Sales in every report leave out cancelled and returned orders. Orders from before are read once in the background.
+
 ## [1.31.0] - 2026-12-28
 
 ### Changed
@@ -156,6 +167,7 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 - First public release, with automatic updates from GitHub Releases.
 
 [Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.25.0...HEAD
+[1.32.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.32.0
 [1.31.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.31.0
 [1.30.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.30.0
 [1.29.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.29.0

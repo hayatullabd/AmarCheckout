@@ -24,6 +24,12 @@ class AmarCheckout_Reports {
 		foreach ( $rows as $r ) {
 			$out[ $r->day ][ $r->stat ] = (float) $r->v;
 		}
+		if ( AmarCheckout_Sales::ready() ) {
+			$sales = AmarCheckout_Sales::by_day( array_key_first( $out ), array_key_last( $out ), $flow );
+			foreach ( $out as $day => $v ) {
+				$out[ $day ]['revenue'] = $sales[ $day ] ?? 0.0;
+			}
+		}
 		return $out;
 	}
 
@@ -46,7 +52,7 @@ class AmarCheckout_Reports {
 		$now  = self::total( $s );
 		$prev = $days ? self::total( self::series( $days, $flow, $days ) ) : null;
 		$list = array(
-			'revenue' => array( 'Order value', AmarCheckout_Flow::money( $now['revenue'] ) ),
+			'revenue' => array( 'Sales', AmarCheckout_Flow::money( $now['revenue'] ) ),
 			'orders'  => array( 'Orders', number_format_i18n( $now['orders'] ) ),
 			'views'   => array( 'Visitors', number_format_i18n( $now['views'] ) ),
 		);
@@ -59,14 +65,49 @@ class AmarCheckout_Reports {
 			echo '<button type="button" class="ac-tile" data-metric="' . esc_attr( $k ) . '" aria-pressed="' . ( 'revenue' === $k ? 'true' : 'false' ) . '"><span>' . esc_html( $t[0] ) . '</span><b>' . esc_html( $t[1] ) . '</b>' . self::change( $now[ $k ], $prev ? $prev[ $k ] : null ) . '</button>'; // phpcs:ignore
 		}
 		$rate = AmarCheckout_Admin::rate( $now['orders'], $now['views'] );
-		$avg  = $now['orders'] ? AmarCheckout_Flow::money( round( $now['revenue'] / $now['orders'] ) ) : '-';
+		$sold = $now['orders'];
+		if ( AmarCheckout_Sales::ready() ) {
+			$kinds = AmarCheckout_Sales::states( $days ? array_key_first( $s ) : '', $flow );
+			$sold  = $kinds['open'][0] + $kinds['delivered'][0];
+		}
+		$avg  = $sold ? AmarCheckout_Flow::money( round( $now['revenue'] / $sold ) ) : '-';
 		echo '<div class="ac-tile"><span>Conversion</span><b>' . esc_html( $rate ) . '</b></div><div class="ac-tile"><span>Average order</span><b>' . esc_html( $avg ) . '</b></div></div>';
 		echo '<div class="ac-chart" role="img" aria-label="Daily chart. The same numbers are in the table below."></div>';
-		echo '<details class="ac-days"><summary>Show daily numbers</summary><div class="ac-daywrap"><table class="ac-table"><thead><tr><th>Day</th><th class="n">Visitors</th><th class="n">Orders</th><th class="n">Order value</th></tr></thead><tbody>';
+		echo '<details class="ac-days"><summary>Show daily numbers</summary><div class="ac-daywrap"><table class="ac-table"><thead><tr><th>Day</th><th class="n">Visitors</th><th class="n">Orders</th><th class="n">Sales</th></tr></thead><tbody>';
 		foreach ( array_reverse( $data ) as $d ) {
 			echo '<tr><td>' . esc_html( $d['d'] ) . '</td><td class="n">' . esc_html( number_format_i18n( $d['views'] ) ) . '</td><td class="n">' . esc_html( number_format_i18n( $d['orders'] ) ) . '</td><td class="n">' . esc_html( AmarCheckout_Flow::money( $d['revenue'] ) ) . '</td></tr>';
 		}
 		echo '</tbody></table></div></details></div>';
+	}
+
+	/** What happened to the orders after they were placed, and which ads brought them. */
+	private static function outcome( $days, $flow ) {
+		if ( ! AmarCheckout_Sales::ready() ) {
+			return;
+		}
+		$from  = $days ? wp_date( 'Y-m-d', time() - ( $days - 1 ) * DAY_IN_SECONDS ) : '';
+		$s     = AmarCheckout_Sales::states( $from, $flow );
+		$all   = array_sum( array_column( $s, 0 ) );
+		$ended = $all - $s['open'][0];
+		echo '<section class="ac-card"><div class="ac-cardhead"><h3>What became of the orders</h3><span>' . ( $ended ? esc_html( AmarCheckout_Admin::rate( $s['delivered'][0], $ended ) ) . ' of finished orders were delivered' : '' ) . '</span></div><div class="ac-tiles">';
+		foreach ( array( 'open' => 'In progress', 'delivered' => 'Delivered', 'cancelled' => 'Cancelled', 'returned' => 'Returned' ) as $k => $label ) {
+			echo '<div class="ac-tile"><span>' . esc_html( $label ) . '</span><b>' . esc_html( number_format_i18n( $s[ $k ][0] ) ) . '</b><small>' . esc_html( AmarCheckout_Flow::money( $s[ $k ][1] ) . ( $all ? ', ' . AmarCheckout_Admin::rate( $s[ $k ][0], $all ) : '' ) ) . '</small></div>';
+		}
+		echo '</div></section><section class="ac-card"><div class="ac-cardhead"><h3>By campaign</h3></div>';
+		$rows = AmarCheckout_Sales::campaigns( $from, $flow );
+		if ( ! $rows ) {
+			echo '<p class="ac-none">No orders in this period.</p></section>';
+			return;
+		}
+		echo '<div class="ac-scroll ac-plain"><table class="ac-table"><thead><tr><th>Source</th><th>Campaign</th><th class="n">Orders</th><th class="n">In progress</th><th class="n">Delivered</th><th class="n">Cancelled or returned</th><th class="n">Sales</th></tr></thead><tbody>';
+		foreach ( $rows as $r ) {
+			echo '<tr><td>' . ( '' !== $r->source ? esc_html( $r->source ) : '<span class="ac-dim">No campaign link</span>' ) . '</td><td>' . esc_html( $r->campaign ) . '</td>';
+			foreach ( array( $r->n, $r->o, $r->d, $r->x ) as $n ) {
+				echo '<td class="n">' . esc_html( number_format_i18n( $n ) ) . '</td>';
+			}
+			echo '<td class="n">' . esc_html( AmarCheckout_Flow::money( $r->v ) ) . '</td></tr>';
+		}
+		echo '</tbody></table></div><p class="ac-fine ac-in">Counted from the utm_source and utm_campaign in the links of your ads.</p></section>';
 	}
 
 	private static function flows() {
@@ -152,7 +193,9 @@ class AmarCheckout_Reports {
 		}
 		echo '<div class="ac-head"><h2>Analytics</h2><div class="ac-do">' . $pick . '</select>' . AmarCheckout_Admin::range_tabs( $one ? add_query_arg( 'only', $one, $base ) : $base, $days ) . '</div></div><section class="ac-card">'; // phpcs:ignore
 		self::chart( $days, $one );
-		echo '</section><section class="ac-card"><div class="ac-cardhead"><h3>By flow</h3></div><div class="ac-scroll ac-plain"><table class="ac-table"><thead><tr><th>Flow</th><th class="n">Visitors</th><th class="n">Orders</th><th class="n">Conversion</th><th class="n">Order bumps</th><th class="n">Upsells</th><th class="n">Order value</th></tr></thead><tbody>';
+		echo '</section>';
+		self::outcome( $days, $one );
+		echo '<section class="ac-card"><div class="ac-cardhead"><h3>By flow</h3></div><div class="ac-scroll ac-plain"><table class="ac-table"><thead><tr><th>Flow</th><th class="n">Visitors</th><th class="n">Orders</th><th class="n">Conversion</th><th class="n">Order bumps</th><th class="n">Upsells</th><th class="n">Sales</th></tr></thead><tbody>';
 		$all  = $days ? AmarCheckout_Flow::all_stats( $days ) : array();
 		$zero = array_fill_keys( array( 'views', 'orders', 'revenue', 'bumps', 'upsells' ), 0.0 );
 		foreach ( $flows as $p ) {
@@ -166,6 +209,6 @@ class AmarCheckout_Reports {
 			}
 			echo '</tr>';
 		}
-		echo '</tbody></table></div></section><p class="ac-fine">Order value counts every placed order, including ones cancelled later. Shop staff who are logged in are not counted as visitors. Daily numbers start from version 1.5.</p>';
+		echo '</tbody></table></div></section><p class="ac-fine">' . ( AmarCheckout_Sales::ready() ? 'Sales leave out cancelled and returned orders.' : 'Older orders are still being read, so for a few minutes sales include cancelled orders.' ) . ' Shop staff who are logged in are not counted as visitors. Daily numbers start from version 1.5.</p>';
 	}
 }

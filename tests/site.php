@@ -95,6 +95,42 @@ switch ( $do ) {
 		) );
 		break;
 
+	case 'settings': // Plugin settings, on top of the defaults.
+		update_option( 'amarco_settings', $in + array( 'max_orders' => 0 ) );
+		break;
+
+	case 'queue': // Runs what WooCommerce does in the background.
+		foreach ( as_get_scheduled_actions( array( 'group' => 'amarcheckout', 'status' => 'pending', 'per_page' => 50 ), 'ids' ) as $a ) {
+			ActionScheduler::runner()->process_action( $a );
+		}
+		break;
+
+	case 'meta': // What Meta got since the last look.
+		$f = WP_CONTENT_DIR . '/meta.txt';
+		echo wp_json_encode( is_file( $f ) ? array_map( function ( $l ) { return json_decode( $l, true ); }, file( $f, FILE_IGNORE_NEW_LINES ) ) : array() );
+		if ( is_file( $f ) ) {
+			unlink( $f );
+		}
+		break;
+
+	case 'status':
+		wc_get_order( $in['id'] )->update_status( $in['to'] );
+		break;
+
+	case 'refund':
+		wc_create_refund( array( 'order_id' => $in['id'], 'amount' => $in['amount'] ) );
+		break;
+
+	case 'forget_sales':
+		$wpdb->query( "TRUNCATE {$wpdb->prefix}amarco_orders" );
+		delete_option( 'amarco_sales' );
+		AmarCheckout_Sales::start();
+		break;
+
+	case 'sales':
+		echo wp_json_encode( array( 'states' => AmarCheckout_Sales::states( '', 0 ), 'campaigns' => AmarCheckout_Sales::campaigns( '', 0 ), 'ready' => AmarCheckout_Sales::ready() ) );
+		break;
+
 	case 'login': // Cookies of the administrator, so no password is needed.
 		$end = time() + DAY_IN_SECONDS;
 		echo wp_json_encode( array( AUTH_COOKIE => wp_generate_auth_cookie( 1, $end, 'auth' ), LOGGED_IN_COOKIE => wp_generate_auth_cookie( 1, $end, 'logged_in' ) ) );

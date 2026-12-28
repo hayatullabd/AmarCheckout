@@ -23,7 +23,7 @@ class AmarCheckout_Track {
 	}
 
 	/** Flow whose form is on the page that is being opened, or 0. */
-	private static function flow_id() {
+	public static function flow_id() {
 		$id = get_queried_object_id();
 		if ( AmarCheckout_Pages::TYPE === get_post_type( $id ) ) {
 			return 'checkout' === get_post_meta( $id, '_amarco_kind', true ) ? (int) get_post_meta( $id, '_amarco_flow', true ) : 0;

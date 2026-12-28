@@ -12,6 +12,9 @@ foreach ( get_posts( array( 'post_type' => array( 'amarco', 'amarco_step' ), 'po
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}amarco_leads" ); // phpcs:ignore
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}amarco_daily" ); // phpcs:ignore
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}amarco_hits" ); // phpcs:ignore
+$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}amarco_orders" ); // phpcs:ignore
+delete_option( 'amarco_sales' );
+delete_option( 'amarco_capi' );
 delete_option( 'amarco_guard' );
 delete_option( 'amarco_db' );
 delete_option( 'amarco_rules' );

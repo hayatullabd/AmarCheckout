@@ -41,6 +41,7 @@ class AmarCheckout_Leads {
 			ends bigint(20) unsigned NOT NULL,
 			PRIMARY KEY  (k)
 		) " . $wpdb->get_charset_collate() . ';' );
+		dbDelta( AmarCheckout_Sales::sql() . ' ' . $wpdb->get_charset_collate() . ';' );
 		update_option( 'amarco_db', AMARCHECKOUT_VERSION, true );
 	}
 

@@ -15,7 +15,7 @@ class AmarCheckout_Settings {
 	}
 
 	public static function get( $key = '' ) {
-		$all = array_merge( array( 'base' => 'page', 'noindex' => 0, 'shop_manager' => 1, 'fb' => '', 'ga' => '', 'gmap' => '', 'css' => '', 'js' => '', 'wipe' => 0, 'lead_days' => 60, 'track' => 1, 'max_orders' => 40 ), (array) get_option( 'amarco_settings', array() ) );
+		$all = array_merge( array( 'base' => 'page', 'noindex' => 0, 'shop_manager' => 1, 'fb' => '', 'fb_token' => '', 'fb_test' => '', 'fb_ids' => 'id', 'ga' => '', 'gtm' => '', 'tt' => '', 'track_all' => 0, 'gmap' => '', 'css' => '', 'js' => '', 'wipe' => 0, 'lead_days' => 60, 'track' => 1, 'max_orders' => 40 ), (array) get_option( 'amarco_settings', array() ) );
 		return $key ? $all[ $key ] : $all;
 	}
 
@@ -30,7 +30,7 @@ class AmarCheckout_Settings {
 	public static function tabs() {
 		return array(
 			'Flow Settings' => array( 'general' => array( 'General', 'gear', 'Defaults for every flow and step.' ), 'permalink' => array( 'Permalink', 'link', 'Choose how the links of your steps look.' ), 'roles' => array( 'User Role Manager', 'user', 'Choose who can open AmarCheckout.' ) ),
-			'Integrations'  => array( 'pixels' => array( 'Integrations', 'chart', 'Connect tracking to every step.' ) ),
+			'Integrations'  => array( 'pixels' => array( 'Integrations', 'chart', 'Tracking for your flows and your shop. No other tracking plugin is needed.' ) ),
 			'Utilities'     => array( 'scripts' => array( 'Global CSS & Scripts', 'code', 'Added to every step of every flow.' ), 'updates' => array( 'Updates', 'import', 'A new version goes to your test site first, and to all other sites after you approve it.' ), 'advanced' => array( 'Advanced', 'grid', '' ) ),
 		);
 	}
@@ -62,9 +62,8 @@ class AmarCheckout_Settings {
 				break;
 			case 'pixels':
 				$s['track'] = empty( $in['track'] ) ? 0 : 1;
-				$s['fb'] = preg_replace( '/\D/', '', $in['fb'] ?? '' );
+				$s = AmarCheckout_Pixels::save( $s, $in );
 				$s['gmap'] = preg_replace( '/[^A-Za-z0-9_-]/', '', $in['gmap'] ?? '' );
-				$s['ga'] = preg_match( '/^(G|AW|GT)-[A-Z0-9-]+$/', strtoupper( trim( $in['ga'] ?? '' ) ) ) ? strtoupper( trim( $in['ga'] ) ) : '';
 				break;
 			case 'scripts':
 				if ( AmarCheckout_Guard::can_code() ) {
@@ -111,40 +110,6 @@ class AmarCheckout_Settings {
 		$css = trim( self::step_code( 'css' ) );
 		if ( '' !== $css ) {
 			echo '<style id="amarco-custom">' . str_replace( '</', '<\/', $css ) . "</style>\n"; // phpcs:ignore
-		}
-		$fb = self::get( 'fb' );
-		$ga = self::get( 'ga' );
-		if ( self::quiet() || ( ! $fb && ! $ga ) ) {
-			return;
-		}
-		$order = AmarCheckout_Thankyou::current();
-		$first = $order && ! $order->get_meta( '_amarco_tracked' ); // A page refresh must not count a second purchase.
-		$items = array();
-		foreach ( $order ? $order->get_items() : array() as $i ) {
-			$items[] = array( 'id' => (string) ( $i->get_variation_id() ? $i->get_variation_id() : $i->get_product_id() ), 'name' => $i->get_name(), 'quantity' => $i->get_quantity(), 'price' => round( $i->get_total() / max( 1, $i->get_quantity() ), 2 ) );
-		}
-		if ( $fb ) {
-			echo "<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');"; // phpcs:ignore
-			echo 'fbq("init","' . esc_js( $fb ) . '");fbq("track","PageView");';
-			if ( $first ) {
-				$ids = array_column( $items, 'id' );
-				echo 'fbq("track","Purchase",' . wp_json_encode( array( 'value' => (float) $order->get_total(), 'currency' => $order->get_currency(), 'content_type' => 'product', 'content_ids' => $ids ) ) . ',{eventID:"order-' . (int) $order->get_id() . '"});'; // phpcs:ignore
-			} elseif ( ! $order && 'checkout' === get_post_meta( get_the_ID(), '_amarco_kind', true ) ) {
-				echo 'document.addEventListener("amarco:start",function(e){fbq("track","InitiateCheckout",{value:e.detail.value,currency:"' . esc_js( get_woocommerce_currency() ) . '"})});';
-			}
-			echo "</script>\n";
-		}
-		if ( $ga ) {
-			echo '<script async src="' . esc_url( 'https://www.googletagmanager.com/gtag/js?id=' . $ga ) . '"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","' . esc_js( $ga ) . '");'; // phpcs:ignore
-			if ( $first ) {
-				$list = array_map( function ( $i ) { return array( 'item_id' => $i['id'], 'item_name' => $i['name'], 'quantity' => $i['quantity'], 'price' => $i['price'] ); }, $items );
-				echo 'gtag("event","purchase",' . wp_json_encode( array( 'transaction_id' => (string) $order->get_id(), 'value' => (float) $order->get_total(), 'currency' => $order->get_currency(), 'items' => $list ), JSON_HEX_TAG ) . ');'; // phpcs:ignore
-			}
-			echo "</script>\n";
-		}
-		if ( $first ) {
-			$order->update_meta_data( '_amarco_tracked', 1 );
-			$order->save_meta_data();
 		}
 	}
 
@@ -204,13 +169,9 @@ class AmarCheckout_Settings {
 				$switch( 'shop_manager', 'Shop managers can use AmarCheckout', 'They can edit flows and see orders and incomplete orders. Administrators always have access.' );
 				break;
 			case 'pixels':
-				$found = AmarCheckout_Track::found();
-				$switch( 'track', 'Work with tracking plugins', 'Pixel Cat, PixelYourSite and other tracking plugins see your order form as the WooCommerce checkout, with the preselected package. The thank you page always counts as the order page.' );
-				if ( $found ) {
-					echo '<div class="ac-note' . ( $s['fb'] ? '' : ' ok' ) . '">Found on this site: ' . esc_html( implode( ', ', $found ) ) . '. ' . ( $s['fb'] ? 'If it also has your Meta Pixel, empty the Pixel ID below. Otherwise purchases can count twice.' : 'Leave the Pixel ID below empty if that plugin already has it.' ) . '</div>';
-				}
-				echo '<div class="ac-f"><label for="ac-fb">Facebook (Meta) Pixel ID</label><input type="text" inputmode="numeric" id="ac-fb" name="set[fb]" value="' . esc_attr( $s['fb'] ) . '" placeholder="123456789012345"><small>Sends PageView, InitiateCheckout and Purchase from your steps. Leave this empty if another plugin such as Pixel Cat or PixelYourSite already does it, or every purchase counts twice.</small></div>';
-				echo '<div class="ac-f"><label for="ac-ga">Google tag ID</label><input type="text" id="ac-ga" name="set[ga]" value="' . esc_attr( $s['ga'] ) . '" placeholder="G-XXXXXXX"><small>Sends page views and purchases to Google Analytics.</small></div>';
+				AmarCheckout_Pixels::panel( $s, $switch );
+				$switch( 'track', 'Work with tracking plugins', 'Pixel Cat, PixelYourSite, GTM4WP and others see your order form as the WooCommerce checkout, with the preselected package. The thank you page always counts as the order page.' );
+				echo '<h4 class="ac-sech">Google Maps</h4>';
 				echo '<div class="ac-f"><label for="ac-gmap">Google Address Autocomplete: API key</label><div class="ac-slugrow"><input type="text" id="ac-gmap" name="set[gmap]" value="' . esc_attr( $s['gmap'] ) . '" placeholder="AIza..." spellcheck="false" autocomplete="off"><button type="button" class="ac-btn ac-maptest" data-key="' . esc_attr( $s['gmap'] ) . '">Test key</button></div><small class="ac-mapresult" role="status"></small><small>In Google Cloud, turn on billing, then enable <b>Maps JavaScript API</b> and <b>Places API (New)</b>. Limit the key to this website: <code>' . esc_html( wp_parse_url( home_url(), PHP_URL_HOST ) ) . '/*</code>, because visitors can see it. Then turn it on in each flow under Checkout Form, Form Settings.</small></div>';
 				break;
 			case 'scripts':

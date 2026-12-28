@@ -612,6 +612,10 @@ class AmarCheckout_Flow {
 				$out[ $k ] = (float) get_post_meta( $id, '_amarco_' . $k, true );
 			}
 		}
+		$sales = AmarCheckout_Sales::by_flow( $days );
+		if ( null !== $sales ) {
+			$out['revenue'] = $sales[ $id ] ?? 0.0; // Without cancelled and returned orders.
+		}
 		return $out;
 	}
 
@@ -621,6 +625,12 @@ class AmarCheckout_Flow {
 		$out = array();
 		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT flow_id, stat, SUM(value) v FROM {$wpdb->prefix}amarco_daily WHERE day >= %s GROUP BY flow_id, stat", wp_date( 'Y-m-d', time() - ( $days - 1 ) * DAY_IN_SECONDS ) ) ) as $r ) {
 			$out[ (int) $r->flow_id ][ $r->stat ] = (float) $r->v;
+		}
+		$sales = AmarCheckout_Sales::by_flow( $days );
+		if ( null !== $sales ) {
+			foreach ( array_keys( $out + $sales ) as $id ) {
+				$out[ $id ]['revenue'] = $sales[ $id ] ?? 0.0;
+			}
 		}
 		return $out;
 	}

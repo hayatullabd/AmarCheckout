@@ -137,7 +137,7 @@ class AmarCheckout_Checkout {
 			'capture'  => (bool) $flow['capture'],
 			'remember' => (bool) $flow['remember'],
 			'freeMin'  => ! $flow['own_ship'] || '' === $flow['free_min'] ? null : (float) $flow['free_min'],
-			'offers'   => array_map( function ( $o ) use ( $flow ) { return array( 'name' => $o['name'], 'amount' => $o['amount'], 'free' => (bool) $o['free_ship'], 'n' => 'pieces' === $flow['deal_count'] ? (int) $o['qty'] : 1 ); }, $offers ),
+			'offers'   => array_map( function ( $o ) use ( $flow ) { return array( 'name' => $o['name'], 'amount' => $o['amount'], 'free' => (bool) $o['free_ship'], 'n' => 'pieces' === $flow['deal_count'] ? (int) $o['qty'] : 1, 'item' => AmarCheckout_Pixels::offer_item( $o ) ); }, $offers ),
 			'deals'    => array_map( function ( $r ) { return array( 'by' => $r['by'], 'min' => (float) $r['min'], 'type' => $r['type'], 'val' => (float) $r['val'] ); }, AmarCheckout_Flow::deals( $flow ) ),
 			'dealTip'  => $flow['deal_note'] && ( $flow['qty'] || $multi ),
 			'dealMix'  => (bool) $flow['deal_coupon'],
@@ -654,6 +654,7 @@ class AmarCheckout_Checkout {
 			$order->update_meta_data( '_amarco_id', $flow['id'] );
 			$order->update_meta_data( '_amarco_tracked', 1 ); // The staff member's browser must not send a purchase to the pixel.
 			self::attribution( $order, $row['data']['u'] );
+			AmarCheckout_Pixels::remember( $order, true );
 			self::total_up( $order, $p );
 			$order->save();
 			$order->add_order_note( 'Confirmed by phone from an incomplete order.', 0, true );

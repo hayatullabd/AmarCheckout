@@ -277,7 +277,7 @@ class AmarCheckout_Admin {
 		}
 		echo '<section class="ac-card"><div class="ac-tools"><h2>Flows</h2><button type="button" class="ac-btn ac-pri" data-open="ac-new">' . self::icon( 'plus' ) . 'New flow</button><span class="ac-gap"></span>'; // phpcs:ignore
 		echo '<select class="ac-filter" aria-label="Status"><option value="">All (' . count( $posts ) . ')</option><option value="publish">Published</option><option value="draft">Draft</option></select><label class="ac-search">' . self::icon( 'search' ) . '<input type="text" placeholder="Search flows" aria-label="Search flows"></label>' . $import . '<a class="ac-btn ac-export" href="' . esc_url( AmarCheckout_Tools::action_url( 'export', 'all' ) ) . '">' . self::icon( 'export' ) . '<span>Export all</span></a></div>'; // phpcs:ignore
-		echo '<div class="ac-scroll ac-plain"><table class="ac-table ac-flows"><thead><tr><th><span class="ac-pick"><input type="checkbox" class="ac-all" aria-label="Select all">Name</span></th><th>Last updated</th><th>Live</th><th class="n">Visitors</th><th class="n">Orders</th><th class="n">Order value</th><th class="n">Actions</th></tr></thead><tbody>';
+		echo '<div class="ac-scroll ac-plain"><table class="ac-table ac-flows"><thead><tr><th><span class="ac-pick"><input type="checkbox" class="ac-all" aria-label="Select all">Name</span></th><th>Last updated</th><th>Live</th><th class="n">Visitors</th><th class="n">Orders</th><th class="n">Sales</th><th class="n">Actions</th></tr></thead><tbody>';
 		AmarCheckout_Pages::prime( $posts );
 		foreach ( $posts as $p ) {
 			$s    = AmarCheckout_Flow::stats( $p->ID ); // Already loaded with the list.
@@ -491,7 +491,7 @@ class AmarCheckout_Admin {
 			: '<div class="ac-sub ac-offer">' . self::icon( 'plusbox' ) . '<div class="ac-who"><h4>Order bump</h4><span>Offer one extra item inside the form, added with one tick.</span></div>' . self::go( 'bump', 'Add order bump' ) . '</div>';
 		$link = self::step_link( $page, 'gen' );
 		self::step( 'checkout', 'Checkout', $page ? get_the_title( $page ) : 'Order form page', $link . ( $page ? ( 'publish' === $page->post_status ? '' : self::pill( 'Page is a draft' ) ) : self::pill( 'No page yet' ) ),
-			self::stat( 'Views', $num( $s['views'] ) ) . self::stat( 'Orders', $num( $s['orders'] ) ) . self::stat( 'Conversion', self::rate( $s['orders'], $s['views'] ) ) . self::stat( 'Order value', AmarCheckout_Flow::money( $s['revenue'] ), 'All placed orders, including ones cancelled later' ),
+			self::stat( 'Views', $num( $s['views'] ) ) . self::stat( 'Orders', $num( $s['orders'] ) ) . self::stat( 'Conversion', self::rate( $s['orders'], $s['views'] ) ) . self::stat( 'Sales', AmarCheckout_Flow::money( $s['revenue'] ), 'Without cancelled and returned orders' ),
 			$view . self::icon_link( 'pen', $edit, AmarCheckout_Pages::link( $id, 'checkout' ), '', 'ac-savefirst' ) . self::gear( 'products', 'Checkout settings' ), $sub, $page );
 		if ( $up ) {
 			echo '<div class="ac-link"></div>';
