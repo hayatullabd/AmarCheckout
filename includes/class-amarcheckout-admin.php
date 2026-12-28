@@ -292,7 +292,7 @@ class AmarCheckout_Admin {
 			}
 			echo self::icon_link( 'pen', 'Edit', $edit ) . self::more( $p->ID ) . '</td></tr>'; // phpcs:ignore
 		}
-		echo '</tbody></table><p class="ac-none" hidden>No flow matches.</p></div></section>';
+		echo '</tbody></table><p class="ac-noval" hidden>No flow matches.</p></div></section>';
 	}
 
 	private static function icon_link( $icon, $label, $url, $attr = '', $class = '' ) {
@@ -309,7 +309,7 @@ class AmarCheckout_Admin {
 	private static function tabs() {
 		return array(
 			'checkout' => array( 'Checkout Settings', array(
-				array( 'Products', 'box', array( 'products' => 'Products', 'coupon' => 'Auto Apply Coupon', 'options' => 'Product Options' ) ),
+				array( 'Products', 'box', array( 'products' => 'Products', 'deals' => 'Quantity Discounts', 'coupon' => 'Auto Apply Coupon', 'options' => 'Product Options' ) ),
 				array( 'Order Bumps', 'plusbox', 'bump' ),
 				array( 'Checkout Form', 'form', array( 'form' => 'Form Settings', 'fields' => 'Field Editor', 'heading' => 'Form Headings', 'button' => 'Place Order Button' ) ),
 				array( 'Delivery & Payment', 'truck', 'delivery' ),
@@ -542,6 +542,23 @@ class AmarCheckout_Admin {
 		return '<small' . self::only( $type, 'date datetime' ) . '>today, +3 (days from today) or 2027-01-31</small><small' . self::only( $type, 'time' ) . '>For example 10:00</small>';
 	}
 
+	private static function deal_row( $i, $r ) {
+		$n    = "amarco[deals][$i]";
+		$list = function ( $key, $all, $label ) use ( $n, $r ) {
+			$h = '<select class="ac-d' . $key . '" name="' . esc_attr( $n . '[' . $key . ']' ) . '" aria-label="' . esc_attr( $label ) . '">';
+			foreach ( $all as $k => $l ) {
+				$h .= '<option value="' . esc_attr( $k ) . '" ' . selected( $r[ $key ], $k, false ) . '>' . esc_html( $l ) . '</option>';
+			}
+			return $h . '</select>';
+		};
+		$sym = html_entity_decode( get_woocommerce_currency_symbol() );
+		echo '<div class="ac-row ac-flat ac-deal">' . $list( 'by', array( 'qty' => 'Quantity is at least', 'sum' => "Order value at least" ), 'Condition' ) // phpcs:ignore
+			. '<input type="number" min="0" step="any" name="' . esc_attr( $n ) . '[min]" value="' . esc_attr( $r['min'] ) . '" placeholder="2" aria-label="At least">'
+			. $list( 'type', array( 'fixed' => "$sym off the order", 'percent' => '% off the products', 'each' => "$sym off each one", 'ship' => 'Free delivery' ), 'Customer gets' ) // phpcs:ignore
+			. '<input type="number" min="0" step="any" name="' . esc_attr( $n ) . '[val]" value="' . esc_attr( $r['val'] ) . '" placeholder="100" aria-label="Discount"' . ( 'ship' === $r['type'] ? ' class="ac-noval"' : '' ) . '>'
+			. '<button type="button" class="ac-del">Remove</button></div>';
+	}
+
 	private static function field_row( $i, $f, $open = false ) {
 		$n    = "amarco[fields][$i]";
 		$own  = 0 === strpos( $f['key'], 'c_' ) || '__k__' === $f['key'];
@@ -599,6 +616,20 @@ class AmarCheckout_Admin {
 		}
 		self::card( 'Products', 'Each row is a package customers can pick. Leave the price empty to use the product price. For a variable product, add each variation as its own row.', function () {
 			self::rows( self::$flow['offers'], 'offer_row', array(), 'Add product', '<span>Product</span><span>Default</span><span>Pieces</span><span>Price</span><span>Discount</span>' );
+		} );
+	}
+
+	private static function panel_deals() {
+		self::card( 'Quantity Discounts', 'For example: quantity is at least 2, 100 taka off the order. Add a row per step, such as 2, 3 and 5. When several rows fit, the customer gets the best one. Free delivery is given on top.', function () {
+			self::field( 'deal_on' );
+			self::rows( self::$flow['deals'], 'deal_row', array( 'by' => 'qty', 'min' => '', 'type' => 'fixed', 'val' => '' ), 'Add discount', '<span>When</span><span>At least</span><span>Customer gets</span><span>Discount</span>' );
+			if ( ! self::$flow['qty'] && 'multi' !== self::$flow['mode'] ) {
+				echo '<div class="ac-f"><div class="ac-note">Customers of this flow choose one package and cannot change the quantity. Turn on "Let the customer change quantity" in Product Options, or count pieces.</div></div>';
+			}
+			self::fields_of( array( 'deal_count', 'deal_note', 'deal_coupon' ) );
+		} );
+		self::card( 'Texts', '{n} is what is still missing, {gift} what the customer gets, {amount} the discount. The order bump does not count for these discounts.', function () {
+			self::texts_of( array( 'deal', 'deal_got', 'deal_qty', 'deal_sum', 'deal_off', 'deal_ship' ) );
 		} );
 	}
 

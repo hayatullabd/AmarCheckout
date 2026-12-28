@@ -4,6 +4,13 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-28
+
+### Added
+- Quantity Discounts (Checkout > Products): steps by quantity or by order value. Each gives money off, a percentage, money off each one, or free delivery. When several fit, the customer gets the best one.
+- A line under the packages tells customers what they get, and how much more they need for the next step.
+- The discount is a line of its own on the order, in emails, on the thank you page and in "Edit & confirm" of incomplete orders.
+
 ## [1.27.0] - 2026-12-28
 
 ### Added
@@ -123,6 +130,7 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 - First public release, with automatic updates from GitHub Releases.
 
 [Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.25.0...HEAD
+[1.28.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.28.0
 [1.27.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.27.0
 [1.26.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.26.0
 [1.25.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.25.0

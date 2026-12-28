@@ -47,7 +47,7 @@ jQuery(function ($) {
 			if (!ok) { $(this).find('.ac-one').prop('checked', false); } // Never export a row that is not on screen.
 			n += ok ? 1 : 0;
 		});
-		$('.ac-flows').next('.ac-none').prop('hidden', n > 0);
+		$('.ac-flows').next('.ac-noval').prop('hidden', n > 0);
 		picked();
 	}
 	// A file above the server's limit would only come back as an error or an empty page: say it at once.
@@ -87,7 +87,7 @@ jQuery(function ($) {
 			plot.textContent = '';
 			var vals = data.map(function (d) { return d[metric]; }), max = Math.max.apply(null, vals), name = $box.find('[data-metric=' + metric + '] span').text();
 			if (data.length < 2 || !max) {
-				$('<p class="ac-none">').text(max ? 'Choose 7 days or more to see a chart.' : 'No data for this period yet.').appendTo(plot);
+				$('<p class="ac-noval">').text(max ? 'Choose 7 days or more to see a chart.' : 'No data for this period yet.').appendTo(plot);
 				return;
 			}
 			var W = plot.clientWidth, H = 260, st = nice(max), top = Math.ceil(max / st) * st, L = 14 + show(top).length * 7.500, R = 14, T = 14, B = 30;
@@ -293,6 +293,8 @@ jQuery(function ($) {
 		var type = this.value, $r = $(this).closest('.ac-row');
 		$r.find('[data-for]').each(function () { this.hidden = this.dataset.for.split(' ').indexOf(type) < 0; });
 		$r.find('.ac-rmeta').text($(this).find('option:selected').text());
+	}).on('change', '.ac-dtype', function () {
+		$(this).next().toggleClass('ac-noval', this.value === 'ship');
 	}).on('change', '.ac-frow .ac-rn', function () {
 		// A new field gets its ID from the first label. Later labels leave the ID alone, or old orders would lose the link.
 		var $id = $(this).closest('.ac-row').find('.ac-fid[data-auto]'), id = this.value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36), all, i = 2, base = id;

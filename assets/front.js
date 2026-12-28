@@ -178,22 +178,59 @@
 				return r;
 			});
 		}
+		// The same rules as AmarCheckout_Flow::deal(). The server has the last word.
+		function deal(count, base, cut) {
+			var best = 0, ship = false, p = Math.pow(10, d.money.dec);
+			(coupon && !d.dealMix ? [] : d.deals || []).forEach(function (r) {
+				if ((r.by === 'qty' ? count : base) < r.min) { return; }
+				if (r.type === 'ship') { ship = true; return; }
+				best = Math.max(best, r.type === 'percent' ? base * r.val / 100 : r.type === 'each' ? r.val * count : r.val);
+			});
+			best = Math.floor(best * p + 0.5 + 1e-6) / p;
+			return { off: Math.max(0, Math.min(best, base - cut)), ship: ship };
+		}
+		function say(text, words) { return text.replace(/\{(\w+)\}/g, function (all, k) { return k in words ? words[k] : all; }); }
+		// What the customer has, and the nearest step that gives more.
+		function dealNote(count, base, has, free) {
+			var box = form.querySelector('.of-deal'), next = null, got = [];
+			if (!box) { return; }
+			if (has.off) { got.push(say(d.msg.deal_off, { amount: money(has.off) })); }
+			if (has.ship) { got.push(d.msg.deal_ship); }
+			box.textContent = '';
+			if (got.length) { box.append(el('b', '', say(d.msg.deal_got, { gift: got.join(' + ') }))); }
+			(d.dealTip && base && !(coupon && !d.dealMix) ? d.deals : []).forEach(function (r) {
+				var qty = r.by === 'qty', gap = r.min - (qty ? count : base), one = base / count;
+				if (gap <= 0) { return; }
+				// How much it would be worth there, to leave out steps that give nothing new.
+				var then = qty ? base + gap * one : r.min, worth = r.type === 'percent' ? then * r.val / 100 : r.type === 'each' ? r.val * (qty ? r.min : count) : r.val;
+				if (r.type === 'ship' ? free : worth <= has.off) { return; }
+				var far = qty ? gap * one : gap;
+				if (next && next.far <= far) { return; }
+				next = { far: far, text: say(qty ? d.msg.deal_qty : d.msg.deal_sum, { n: qty ? gap : money(gap), gift: r.type === 'ship' ? d.msg.deal_ship : say(d.msg.deal_off, { amount: r.type === 'percent' ? r.val + '%' : money(worth) }) }) };
+			});
+			if (next) { box.append(el('span', '', next.text)); }
+			box.hidden = !box.childNodes.length;
+		}
 		function draw() {
-			var sub = 0, free = false, lines = [];
+			var sub = 0, free = false, lines = [], count = 0, base;
 			form.querySelectorAll('[name="offer[]"]:checked').forEach(function (i) {
 				var o = d.offers[i.value], q = form.elements['qty[' + i.value + ']'];
 				q = q ? parseInt(q.value, 10) || 1 : 1;
 				sub += o.amount * q;
+				count += q * (o.n || 1);
 				free = free || o.free;
 				lines.push([o.name + (q > 1 ? ' × ' + q : ''), money(o.amount * q)]);
 			});
+			base = sub;
 			if (d.bump && form.elements.bump && form.elements.bump.checked) {
 				sub += d.bump.amount;
 				lines.push([d.bump.name, money(d.bump.amount)]);
 			}
 			free = free || (d.freeMin !== null && sub >= d.freeMin);
 			var off = coupon ? coupon.amount : 0;
-			free = free || !!(coupon && coupon.free);
+			var extra = deal(count, base, off);
+			free = free || !!(coupon && coupon.free) || extra.ship;
+			dealNote(count, base, extra, free);
 			var areas = form.querySelector('.of-areas');
 			var z = form.querySelector('[name=shipping]:checked'), ship = z && !free ? parseFloat(z.dataset.cost) || 0 : 0;
 			if (areas) {
@@ -208,8 +245,9 @@
 				});
 			}
 			if (areas && areas.querySelector('.of-row,.of-wait')) { lines.push([d.msg.charge, free || (z && !ship) ? d.msg.free : z ? money(ship) : '—']); }
+			if (extra.off) { lines.push([d.msg.deal, '- ' + money(extra.off)]); }
 			if (off) { lines.push([d.msg.discount + ' (' + coupon.code.toUpperCase() + ')', '- ' + money(off)]); }
-			total = Math.round((sub - off + ship) * 100) / 100;
+			total = Math.round((sub - off - extra.off + ship) * 100) / 100;
 			gross = sub + ship; // A discount that arrives late is no reason to ask again. A new delivery charge is.
 			sum.textContent = '';
 			lines.concat([[d.msg.total, money(total)]]).forEach(function (l, i, all) {

@@ -29,6 +29,7 @@
 .amarco .of-offer:not(:has(.of-pick input:checked)) .of-qty{display:none}
 .amarco .of-qty button{width:40px;height:40px;min-height:0;padding:0;margin:0;border:0;border-radius:0;background:#f1f4f1;color:#1c211d;font-size:20px;line-height:1;cursor:pointer;box-shadow:none}
 .amarco .of-qty input{width:42px;height:40px;min-height:0;border:0;padding:0;margin:0;text-align:center;font-size:16px;background:#fff;color:#1c211d;border-radius:0;box-shadow:none}
+.amarco .of-deal{display:grid;gap:2px;margin:-8px 0 18px;padding:10px 12px;border:1px dashed var(--of-accent);border-radius:min(var(--of-r),14px);background:var(--of-tint);text-align:center}
 .amarco .of-cols{display:grid;gap:8px}
 .amarco .of-field{margin:0 0 14px;padding:0}
 .amarco .of-field label{display:block;font-weight:600;margin:0 0 5px}

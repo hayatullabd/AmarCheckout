@@ -283,6 +283,10 @@ class AmarCheckout_Thankyou {
 				if ( (float) $order->get_discount_total() > 0 ) {
 					echo self::row( $t['discount'], '- ' . AmarCheckout_Flow::money( $order->get_total_discount( false ) ) ); // phpcs:ignore
 				}
+				foreach ( $order->get_items( 'fee' ) as $fee ) {
+					$sum = (float) $order->get_line_total( $fee, true );
+					echo self::row( $fee->get_name(), ( $sum < 0 ? '- ' : '' ) . AmarCheckout_Flow::money( abs( $sum ) ) ); // phpcs:ignore
+				}
 				if ( $order->get_items( 'shipping' ) ) {
 					$ship = (float) $order->get_shipping_total() + (float) $order->get_shipping_tax();
 					echo self::row( $t['charge'], $ship ? AmarCheckout_Flow::money( $ship ) : $t['free'] ); // phpcs:ignore

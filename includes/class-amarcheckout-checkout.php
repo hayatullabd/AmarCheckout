@@ -137,7 +137,10 @@ class AmarCheckout_Checkout {
 			'capture'  => (bool) $flow['capture'],
 			'remember' => (bool) $flow['remember'],
 			'freeMin'  => ! $flow['own_ship'] || '' === $flow['free_min'] ? null : (float) $flow['free_min'],
-			'offers'   => array_map( function ( $o ) { return array( 'name' => $o['name'], 'amount' => $o['amount'], 'free' => (bool) $o['free_ship'] ); }, $offers ),
+			'offers'   => array_map( function ( $o ) use ( $flow ) { return array( 'name' => $o['name'], 'amount' => $o['amount'], 'free' => (bool) $o['free_ship'], 'n' => 'pieces' === $flow['deal_count'] ? (int) $o['qty'] : 1 ); }, $offers ),
+			'deals'    => array_map( function ( $r ) { return array( 'by' => $r['by'], 'min' => (float) $r['min'], 'type' => $r['type'], 'val' => (float) $r['val'] ); }, AmarCheckout_Flow::deals( $flow ) ),
+			'dealTip'  => $flow['deal_note'] && ( $flow['qty'] || $multi ),
+			'dealMix'  => (bool) $flow['deal_coupon'],
 			'bump'     => $bump ? array( 'name' => $bump['name'], 'amount' => $bump['amount'] ) : null,
 			'woo'      => ! $flow['own_ship'],
 			'freeList' => (bool) $flow['free_areas'],
@@ -196,6 +199,7 @@ class AmarCheckout_Checkout {
 				</div>
 			<?php endforeach; ?>
 			</div>
+			<?php if ( AmarCheckout_Flow::deals( $flow ) ) : ?><div class="of-deal" role="status" hidden></div><?php endif; ?>
 			<div class="of-cols">
 				<div class="of-main">
 					<?php
@@ -456,7 +460,9 @@ class AmarCheckout_Checkout {
 			self::fail( 'coupon_bad' );
 		}
 		$off   = $coupon ? $coupon['amount'] : 0;
-		$free  = $free || ( $coupon && $coupon['free'] );
+		$deal  = AmarCheckout_Flow::deal( $flow, $offers, $chosen, $off, (bool) $coupon );
+		$off  += $deal[0];
+		$free  = $free || ( $coupon && $coupon['free'] ) || $deal[1];
 		$areas = self::areas( $flow, $lines, $subtotal, $district, $coupon ? $code : '', $off );
 		$zone  = null;
 		if ( $strict && is_array( $areas ) && ! $areas && ! $flow['own_ship'] ) {
@@ -473,7 +479,7 @@ class AmarCheckout_Checkout {
 			$zone = $on ? $on[0] : $areas[0];
 		}
 		$shipping = $zone && ! $free ? (float) $zone['cost'] : 0;
-		return array( 'lines' => $lines, 'subtotal' => $subtotal, 'free' => $free, 'bump' => $bump, 'code' => $code, 'coupon' => $coupon, 'off' => $off, 'areas' => $areas, 'zone' => $zone, 'shipping' => $shipping, 'total' => $subtotal - $off + $shipping );
+		return array( 'lines' => $lines, 'subtotal' => $subtotal, 'free' => $free, 'bump' => $bump, 'code' => $code, 'coupon' => $coupon, 'off' => $off, 'deal' => $deal[0], 'areas' => $areas, 'zone' => $zone, 'shipping' => $shipping, 'total' => $subtotal - $off + $shipping );
 	}
 
 	/** The WooCommerce order with its products, address and delivery. Payment, totals and status follow. */
@@ -487,6 +493,18 @@ class AmarCheckout_Checkout {
 			if ( '' !== $l[3] && $l[3] !== $l[0]->get_name() ) {
 				wc_add_order_item_meta( $item_id, 'Package', $l[3] );
 			}
+		}
+		if ( $p['deal'] > 0 ) {
+			// A line of its own: it keeps its name on the order and in emails, and a coupon added later cannot wipe it out.
+			$net = 0;
+			foreach ( $p['lines'] as $l ) {
+				$net += (float) wc_get_price_excluding_tax( $l[0], array( 'qty' => 1, 'price' => $l[2] ) );
+			}
+			$cut = wc_format_decimal( -1 * $p['deal'] * ( $p['subtotal'] > 0 ? $net / $p['subtotal'] : 1 ) );
+			$fee = new WC_Order_Item_Fee();
+			$fee->set_props( array( 'name' => self::messages()['deal'], 'amount' => $cut, 'total' => $cut ) );
+			$fee->add_meta_data( '_amarco_deal', 1 );
+			$order->add_item( $fee );
 		}
 		$states   = self::districts();
 		$district = $values['district'] ?? '';
@@ -588,8 +606,11 @@ class AmarCheckout_Checkout {
 			$p    = self::price( $flow, $offers, $chosen, $values['district'] ?? '', false );
 			$t    = self::messages();
 			$rows = array_map( function ( $l ) { return array( ( '' !== $l[3] ? $l[3] : wp_strip_all_tags( $l[0]->get_name() ) ) . ' x ' . $l[1], AmarCheckout_Flow::money( $l[2] ) ); }, $p['lines'] );
-			if ( $p['off'] ) {
-				$rows[] = array( 'Discount (' . strtoupper( $p['code'] ) . ')', '- ' . AmarCheckout_Flow::money( $p['off'] ) );
+			if ( $p['deal'] ) {
+				$rows[] = array( $t['deal'], '- ' . AmarCheckout_Flow::money( $p['deal'] ) );
+			}
+			if ( $p['off'] > $p['deal'] ) {
+				$rows[] = array( 'Discount (' . strtoupper( $p['code'] ) . ')', '- ' . AmarCheckout_Flow::money( $p['off'] - $p['deal'] ) );
 			}
 			if ( $p['zone'] ) {
 				$rows[] = array( 'Delivery', $p['shipping'] ? AmarCheckout_Flow::money( $p['shipping'] ) : $t['free'] );
@@ -905,12 +926,15 @@ class AmarCheckout_Checkout {
 		$flow = self::flow_or_die();
 		self::check_nonce();
 		$offers = AmarCheckout_Flow::offers( $flow );
-		list( $lines, $subtotal ) = self::basket( $flow, $offers, self::chosen( $flow, $offers ) );
+		$chosen = self::chosen( $flow, $offers );
+		list( $lines, $subtotal ) = self::basket( $flow, $offers, $chosen );
 		$has      = (bool) array_filter( self::fields( $flow ), function ( $f ) { return 'district' === $f['type']; } );
 		$district = $has && isset( self::districts()[ self::post( 'district' ) ] ) ? self::post( 'district' ) : '';
 		$code     = $lines ? self::coupon_code( $flow ) : '';
 		$coupon   = '' !== $code ? self::discount( $code, $lines ) : null;
-		$areas    = $lines ? self::areas( $flow, $lines, $subtotal, $district, $coupon ? $code : '', $coupon ? $coupon['amount'] : 0 ) : null;
+		$off      = $coupon ? $coupon['amount'] : 0;
+		$off     += AmarCheckout_Flow::deal( $flow, $offers, $chosen, $off, (bool) $coupon )[0];
+		$areas    = $lines ? self::areas( $flow, $lines, $subtotal, $district, $coupon ? $code : '', $off ) : null;
 		wp_send_json_success( array(
 			'rows' => array_map( function ( $s ) { return array( 'id' => $s['id'], 'label' => $s['label'], 'cost' => $s['cost'] ); }, (array) $areas ),
 			'note' => is_array( $areas ) && ! $areas ? self::messages()[ $has && '' === $district ? 'ship_wait' : 'ship_none' ] : '',

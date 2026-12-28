@@ -25,6 +25,7 @@ AmarCheckout puts the whole WooCommerce checkout on your landing page: choose a 
 - **Packages** with quantity, badge, crossed-out price, discount and description
 - **Order bump and upsell**, with the upsell added to the same cash on delivery order
 - **Delivery charges** per flow, or your WooCommerce shipping zones
+- **Quantity discounts** in steps, by quantity or order value: money, percentage, per piece or free delivery
 - **WooCommerce coupons**, typed by the customer or applied automatically
 - **Field editor** for labels, order, required fields and your own fields
 - **Bangladesh phone numbers**, including Bangla digits and +88

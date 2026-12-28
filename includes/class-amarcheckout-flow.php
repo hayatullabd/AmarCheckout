@@ -69,6 +69,10 @@ class AmarCheckout_Flow {
 			'thanks_url'    => array( 'url', '', 'Redirect URL', 'Put the shortcode [amarcheckout_thankyou] on that page to show the order details.' ),
 			'coupon_on'     => array( 'check', 0, 'Enable coupon field', 'Customers can use your WooCommerce coupons.' ),
 			'gmap'          => array( 'check', 0, 'Enable Google address autocomplete', 'Suggests areas while the customer types the address. Needs an API key in Settings, Integrations.' ),
+			'deal_on'       => array( 'check', 1, 'Use these discounts', '' ),
+			'deal_count'    => array( 'select', 'packs', 'What counts as quantity', 'Only matters for packages with more than one piece. Example: one "2 kg combo" with 2 pieces counts as 1 or as 2.', array( 'packs' => 'Packages ordered', 'pieces' => 'Pieces inside the packages' ) ),
+			'deal_note'     => array( 'check', 1, 'Tell customers how to get the next discount', 'A line under the packages, for example "1 more and you get 100 taka off".' ),
+			'deal_coupon'   => array( 'check', 1, 'Also give it together with a coupon', 'Off: an order with a coupon gets only the coupon.' ),
 			'coupon_auto'   => array( 'text_empty', '', 'Auto apply coupon', 'Type a WooCommerce coupon code. It is applied when the page opens.' ),
 			'btn_lock'      => array( 'check', 0, 'Enable lock icon', '' ),
 			'tab_anim'      => array( 'check', 0, 'Enable browser tab animation', 'The tab title changes when the visitor moves to another tab.' ),
@@ -110,6 +114,7 @@ class AmarCheckout_Flow {
 		foreach ( $out['shipping'] as $i => $s ) {
 			$out['shipping'][ $i ]['default'] = self::first_area( $out['shipping'] ) === $i ? 1 : 0;
 		}
+		$out['deals']    = isset( $saved['deals'] ) ? $saved['deals'] : array();
 		$out['gateways'] = ! empty( $saved['gateways'] ) ? $saved['gateways'] : array( 'cod' );
 		if ( ! isset( $saved['ty_redirect'] ) ) {
 			$out['ty_redirect'] = '' !== $out['thanks_url'] ? 1 : 0; // Flows saved before the switch existed.
@@ -300,6 +305,12 @@ class AmarCheckout_Flow {
 			'sending'     => array( 'অর্ডার পাঠানো হচ্ছে...', 'Button while sending' ),
 			'coupon'      => array( 'কুপন কোড', 'Coupon field' ),
 			'coupon_btn'  => array( 'প্রয়োগ করুন', 'Coupon button' ),
+			'deal'        => array( 'অফার ছাড়', 'Name of the discount' ),
+			'deal_got'    => array( '✓ আপনি পাচ্ছেন {gift}', 'Message when the discount is reached' ),
+			'deal_qty'    => array( 'আর {n}টি নিলে পাবেন {gift}', 'Message before a quantity discount' ),
+			'deal_sum'    => array( 'আর {n} এর পণ্য নিলে পাবেন {gift}', 'Message before an order value discount' ),
+			'deal_off'    => array( '{amount} ছাড়', 'Gift: money or percentage off' ),
+			'deal_ship'   => array( 'ফ্রি ডেলিভারি', 'Gift: free delivery' ),
 			'discount'    => array( 'ডিসকাউন্ট', 'Discount' ),
 			'tab'         => array( 'অর্ডারটি সম্পূর্ণ করুন!', 'Browser tab text' ),
 			'coupon_bad'  => array( 'এই কুপনটি ব্যবহার করা যাচ্ছে না।', 'Error: coupon not valid' ),
@@ -430,6 +441,22 @@ class AmarCheckout_Flow {
 				'default'   => empty( $o['default'] ) ? 0 : 1,
 			);
 		}
+		$out['deals'] = array();
+		foreach ( self::rows( $in['deals'] ?? array() ) as $r ) {
+			$by   = 'sum' === ( $r['by'] ?? '' ) ? 'sum' : 'qty';
+			$type = in_array( $r['type'] ?? '', array( 'percent', 'each', 'ship' ), true ) ? $r['type'] : 'fixed';
+			$min  = self::price( $r['min'] ?? '' );
+			$val  = 'ship' === $type ? '' : self::price( $r['val'] ?? '' );
+			if ( '' === $min && '' === $val ) {
+				continue;
+			}
+			$out['deals'][] = array(
+				'by'   => $by,
+				'min'  => 'qty' === $by && '' !== $min ? (string) max( 1, (int) $min ) : $min,
+				'type' => $type,
+				'val'  => 'percent' === $type && '' !== $val ? (string) min( 100, (float) $val ) : $val,
+			);
+		}
 		$out['shipping'] = array();
 		foreach ( self::rows( $in['shipping'] ?? array() ) as $s ) {
 			$label = sanitize_text_field( $s['label'] ?? '' );
@@ -496,6 +523,43 @@ class AmarCheckout_Flow {
 			$out[ $i ]     = $o;
 		}
 		return $out;
+	}
+
+	/** Complete discount rules, or none when discounts are off. */
+	public static function deals( $flow ) {
+		return ! $flow['deal_on'] ? array() : array_values( array_filter( $flow['deals'], function ( $r ) {
+			return (float) $r['min'] > 0 && ( 'ship' === $r['type'] || (float) $r['val'] > 0 );
+		} ) );
+	}
+
+	/**
+	 * Discount and free delivery for a choice of packages (row => quantity). The order bump does not count.
+	 * Of all money rules that are met only the best one counts, so rules never add up by accident.
+	 * deal() in front.js shows the same numbers: change both together.
+	 */
+	public static function deal( $flow, $offers, $chosen, $coupon_off, $has_coupon ) {
+		$count = 0;
+		$sum   = 0;
+		foreach ( $chosen as $i => $q ) {
+			$count += 'pieces' === $flow['deal_count'] ? $q * $offers[ $i ]['qty'] : $q;
+			$sum   += $offers[ $i ]['amount'] * $q;
+		}
+		$best = 0;
+		$free = false;
+		foreach ( $has_coupon && ! $flow['deal_coupon'] ? array() : self::deals( $flow ) as $r ) {
+			if ( ( 'qty' === $r['by'] ? $count : $sum ) < (float) $r['min'] ) {
+				continue;
+			}
+			if ( 'ship' === $r['type'] ) {
+				$free = true;
+				continue;
+			}
+			$v    = (float) $r['val'];
+			$best = max( $best, 'percent' === $r['type'] ? $sum * $v / 100 : ( 'each' === $r['type'] ? $v * $count : $v ) );
+		}
+		$p    = pow( 10, wc_get_price_decimals() );
+		$best = floor( $best * $p + 0.5 + 1e-6 ) / $p;
+		return array( max( 0, min( $best, $sum - $coupon_off ) ), $free );
 	}
 
 	/** Extra item (bump or upsell), or null when off or unavailable. */
