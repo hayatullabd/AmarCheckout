@@ -188,6 +188,27 @@ jQuery(function ($) {
 	$form.on('input change', function (e) { if (e.target.name) { mark(); } });
 	window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
+	/* Step names are saved on their own when the box is left. Enter saves, Escape takes it back. */
+	var names = {};
+	$form.on('keydown', '.ac-sname input', function (e) {
+		if (e.key === 'Enter') { e.preventDefault(); this.blur(); }
+		if (e.key === 'Escape') { this.value = this.defaultValue; this.blur(); }
+	}).on('change blur', '.ac-sname input', function () {
+		var box = this, kind = box.dataset.step, old = box.defaultValue, name = $.trim(box.value);
+		if (!name) { box.value = old; return; }
+		if (name === old) { return; }
+		box.defaultValue = names[kind] = name;
+		$.post(ajaxurl, { action: 'amarco_name', nonce: amarcoAdmin.nonce, id: $form.data('id'), kind: kind, name: name }).then(function (r) {
+			if (!r || !r.success) { return $.Deferred().reject(r && r.data && r.data.message); }
+			toast('Name saved');
+		}).fail(function (m) {
+			if (names[kind] !== name) { return; } // A newer name is on its way.
+			delete names[kind];
+			$('.ac-sname input[data-step=' + kind + ']').val(old).prop('defaultValue', old);
+			toast(typeof m === 'string' ? m : 'Could not save the name. Check your internet, then try again.', true);
+		});
+	});
+
 	function save() {
 		if (saving) { return saving; }
 		var $b = $('.ac-save').prop('disabled', true), data = $form.serializeArray();
@@ -198,6 +219,7 @@ jQuery(function ($) {
 		saving = $.post(ajaxurl, $.param(data)).then(function (r) {
 			if (!r || !r.success) { return $.Deferred().reject(r && r.data && r.data.message); }
 			$('[data-panel=steps]').html(r.data.steps);
+			$.each(names, function (k, v) { $('.ac-sname input[data-step=' + k + ']').val(v).prop('defaultValue', v); });
 			if (!dirty) { $('.ac-state').text('Saved'); $form.removeClass('unsaved'); }
 			if (!dirty) { $.each(r.data.slugs, function (k, html) { $('.ac-slugbox[data-kind=' + k + ']').replaceWith(html); }); }
 			$('.ac-cname').text($('.ac-title').val());

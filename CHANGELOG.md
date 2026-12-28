@@ -4,6 +4,12 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-28
+
+### Added
+- Rename a step on the flow screen: click its name, type, press Enter. The link does not change.
+- "Edit with AmarCheckout" next to "Edit with Elementor": in the black admin bar of a step, in the list of pages, and in the WordPress editor. It opens the flow, also from other pages that hold the order form.
+
 ## [1.29.0] - 2026-12-28
 
 ### Added
@@ -140,6 +146,7 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 - First public release, with automatic updates from GitHub Releases.
 
 [Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.25.0...HEAD
+[1.30.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.30.0
 [1.29.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.29.0
 [1.28.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.28.0
 [1.27.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.27.0

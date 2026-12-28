@@ -212,6 +212,11 @@ a.ac-name:hover{color:var(--acc)!important}
 .ac-who>span{color:var(--mut);font-size:13px}
 .ac-kind{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;color:var(--mut);font-size:13px}
 .ac-who h3{font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.ac-sname{display:flex;align-items:center;gap:2px;max-width:100%;color:var(--mut);cursor:text}
+.ac .ac-sname input{field-sizing:content;width:auto;min-width:90px;max-width:min(100%,520px);height:32px;min-height:0;margin:0 0 0 -7px;padding:0 6px;border:1px solid transparent;border-radius:7px;background:none;color:var(--ink);font-size:16px;font-weight:600;text-overflow:ellipsis}
+.ac .ac-sname input:hover{border-color:var(--line)}
+.ac .ac-sname input:focus{border-color:var(--acc);background:#fff}
+.ac-sname svg{flex:none;width:15px;height:15px}
 .ac h4{margin:0;font-size:14px;font-weight:600;color:var(--ink)}
 .ac-pill{display:inline-block;font-style:normal;font-size:12px;font-weight:550;line-height:20px;padding:0 9px;border-radius:10px;background:#fbeecb;color:#6b4700}
 .ac-step .ac-stats{gap:10px 44px;text-align:center}

@@ -20,6 +20,11 @@ class AmarCheckout_Pages {
 		add_action( 'wp_trash_post', array( __CLASS__, 'home_gone' ) );
 		add_action( 'before_delete_post', array( __CLASS__, 'home_gone' ) );
 		add_action( 'admin_post_amarco_adopt', array( __CLASS__, 'adopt_action' ) );
+		add_action( 'admin_bar_menu', array( __CLASS__, 'bar_link' ), 81 );
+		add_filter( 'page_row_actions', array( __CLASS__, 'row_link' ), 20, 2 );
+		add_filter( 'post_row_actions', array( __CLASS__, 'row_link' ), 20, 2 );
+		add_action( 'edit_form_after_title', array( __CLASS__, 'classic_link' ) );
+		add_action( 'enqueue_block_editor_assets', array( __CLASS__, 'block_link' ) );
 	}
 
 	public static function register() {
@@ -205,6 +210,89 @@ class AmarCheckout_Pages {
 		update_post_meta( $page, '_elementor_version', defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : '3.0.0' );
 		update_post_meta( $page, '_wp_page_template', $template );
 		update_post_meta( $page, '_elementor_data', wp_slash( wp_json_encode( $data ) ) );
+	}
+
+	/* ---------- names, and the way back from a page to its flow ---------- */
+
+	public static function can_rename( $page ) {
+		// The cart, shop or privacy page of the site keeps its name, even when a flow uses it.
+		return $page && current_user_can( 'edit_post', $page->ID ) && ( self::TYPE === $page->post_type || ! self::is_special( $page->ID ) );
+	}
+
+	/** The link stays as it is: only the name changes. */
+	public static function rename( $flow_id, $kind, $name ) {
+		$page = self::get( $flow_id, $kind );
+		$name = trim( sanitize_text_field( $name ) );
+		if ( '' === $name || ! self::can_rename( $page ) ) {
+			return '';
+		}
+		wp_update_post( array( 'ID' => $page->ID, 'post_title' => wp_slash( $name ) ) );
+		return get_post( $page->ID )->post_title;
+	}
+
+	/** Flow a page belongs to: as a step, or because the order form is on it. 0 when there is none. */
+	public static function flow_of( $post ) {
+		static $steps = null;
+		if ( ! $post instanceof WP_Post || ! in_array( $post->post_type, array( self::TYPE, 'page', 'post' ), true ) ) {
+			return 0;
+		}
+		if ( null === $steps ) {
+			global $wpdb;
+			$steps = array();
+			foreach ( $wpdb->get_results( "SELECT m.post_id, m.meta_value FROM $wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id WHERE m.meta_key IN ('_amarco_page_checkout','_amarco_page_thankyou') AND p.post_type = 'amarco' AND p.post_status <> 'trash'" ) as $r ) {
+				$steps[ (int) $r->meta_value ] = (int) $r->post_id;
+			}
+		}
+		$id = $steps[ $post->ID ] ?? 0;
+		if ( ! $id && preg_match( '/\[amarcheckout\s[^\]]*id=["\']?(\d+)/', $post->post_content, $m ) ) {
+			$id = (int) $m[1];
+		}
+		if ( ! $id ) {
+			$data = (string) get_post_meta( $post->ID, '_elementor_data', true );
+			if ( strpos( $data, 'amarco_checkout' ) && preg_match( '/"flow":"?(\d+)/', $data, $m ) ) {
+				$id = (int) $m[1];
+			}
+		}
+		return $id && 'amarco' === get_post_type( $id ) && 'trash' !== get_post_status( $id ) ? $id : 0;
+	}
+
+	/** Address of the flow for people who may open it, or empty. */
+	private static function flow_url( $post ) {
+		$id = current_user_can( AmarCheckout_Settings::CAP ) ? self::flow_of( $post ) : 0;
+		return $id ? AmarCheckout_Admin::url( array( 'flow' => $id ) ) : '';
+	}
+
+	public static function bar_link( $bar ) {
+		if ( is_admin() ) {
+			$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+			$post   = $screen && 'post' === $screen->base ? get_post() : null;
+		} else {
+			$post = is_singular() ? get_queried_object() : null;
+		}
+		$url = $post ? self::flow_url( $post ) : '';
+		if ( $url ) {
+			$bar->add_node( array( 'id' => 'amarco-flow', 'title' => 'Edit with AmarCheckout', 'href' => $url ) );
+		}
+	}
+
+	public static function row_link( $actions, $post ) {
+		$url = 'trash' !== $post->post_status ? self::flow_url( $post ) : '';
+		return $url ? $actions + array( 'amarco_flow' => '<a href="' . esc_url( $url ) . '">Edit with AmarCheckout</a>' ) : $actions;
+	}
+
+	public static function classic_link( $post ) {
+		$url = self::flow_url( $post );
+		if ( $url ) {
+			echo '<p style="margin:14px 0"><a class="button button-large" href="' . esc_url( $url ) . '">Edit with AmarCheckout</a></p>';
+		}
+	}
+
+	/** The block editor hides the admin bar and has no hook for its top bar, so the button is placed by a small script. */
+	public static function block_link() {
+		$url = self::flow_url( get_post() );
+		if ( $url ) {
+			wp_add_inline_script( 'wp-edit-post', '(function(u){function put(){var t=document.querySelector(".editor-header__toolbar,.edit-post-header__toolbar,.edit-post-header-toolbar");if(!t||document.getElementById("amarco-flow-btn")){return;}var a=document.createElement("a");a.id="amarco-flow-btn";a.className="components-button is-secondary is-compact";a.style.cssText="margin:0 8px;white-space:nowrap;flex:none";a.href=u;a.textContent="Edit with AmarCheckout";t.append(a);}wp.domReady(function(){put();wp.data.subscribe(put);});})(' . wp_json_encode( $url ) . ');' );
+		}
 	}
 
 	/* ---------- copy, export, trash ---------- */

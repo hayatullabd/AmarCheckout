@@ -13,6 +13,7 @@ class AmarCheckout_Admin {
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ), 20 );
 		add_action( 'in_admin_header', array( __CLASS__, 'quiet' ), 1000 );
 		add_action( 'wp_ajax_amarco_save', array( __CLASS__, 'ajax_save' ) );
+		add_action( 'wp_ajax_amarco_name', array( __CLASS__, 'ajax_name' ) );
 		add_action( 'wp_ajax_amarco_status', array( __CLASS__, 'ajax_status' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( AMARCHECKOUT_FILE ), function ( $l ) {
 			return array( '<a href="' . esc_url( AmarCheckout_Admin::url() ) . '">Flows</a>' ) + $l;
@@ -401,8 +402,13 @@ class AmarCheckout_Admin {
 		return '<svg class="ac-thumb" viewBox="0 0 72 72" aria-hidden="true">' . $p[ $kind ] . '</svg>';
 	}
 
-	private static function step( $thumb, $kind, $name, $pill, $stats, $actions, $sub = '' ) {
-		echo '<article class="ac-step"><div class="ac-steprow">' . self::thumb( $thumb ) . '<div class="ac-who"><div class="ac-kind"><span>' . esc_html( $kind ) . '</span>' . $pill . '</div><h3>' . esc_html( $name ) . '</h3></div><div class="ac-stats">' . $stats . '</div><div class="ac-ibs">' . $actions . '</div></div>' . $sub . '</article>'; // phpcs:ignore
+	/** With $edit, the page of the step, its name can be changed right on the card. */
+	private static function step( $thumb, $kind, $name, $pill, $stats, $actions, $sub = '', $edit = null ) {
+		$h = '<h3>' . esc_html( $name ) . '</h3>';
+		if ( AmarCheckout_Pages::can_rename( $edit ) ) {
+			$h = '<label class="ac-sname"><input type="text" data-step="' . esc_attr( $thumb ) . '" value="' . esc_attr( $edit->post_title ) . '" aria-label="' . esc_attr( $kind . ' step name' ) . '" maxlength="200" autocomplete="off" title="Click to rename">' . self::icon( 'pen' ) . '</label>';
+		}
+		echo '<article class="ac-step"><div class="ac-steprow">' . self::thumb( $thumb ) . '<div class="ac-who"><div class="ac-kind"><span>' . esc_html( $kind ) . '</span>' . $pill . '</div>' . $h . '</div><div class="ac-stats">' . $stats . '</div><div class="ac-ibs">' . $actions . '</div></div>' . $sub . '</article>'; // phpcs:ignore
 	}
 
 	private static function gear( $tab, $label ) {
@@ -486,7 +492,7 @@ class AmarCheckout_Admin {
 		$link = self::step_link( $page, 'gen' );
 		self::step( 'checkout', 'Checkout', $page ? get_the_title( $page ) : 'Order form page', $link . ( $page ? ( 'publish' === $page->post_status ? '' : self::pill( 'Page is a draft' ) ) : self::pill( 'No page yet' ) ),
 			self::stat( 'Views', $num( $s['views'] ) ) . self::stat( 'Orders', $num( $s['orders'] ) ) . self::stat( 'Conversion', self::rate( $s['orders'], $s['views'] ) ) . self::stat( 'Order value', AmarCheckout_Flow::money( $s['revenue'] ), 'All placed orders, including ones cancelled later' ),
-			$view . self::icon_link( 'pen', $edit, AmarCheckout_Pages::link( $id, 'checkout' ), '', 'ac-savefirst' ) . self::gear( 'products', 'Checkout settings' ), $sub );
+			$view . self::icon_link( 'pen', $edit, AmarCheckout_Pages::link( $id, 'checkout' ), '', 'ac-savefirst' ) . self::gear( 'products', 'Checkout settings' ), $sub, $page );
 		if ( $up ) {
 			echo '<div class="ac-link"></div>';
 			self::step( 'upsell', 'Upsell', $up['name'], '', self::stat( 'Shown', $num( $s['up_shown'] ) ) . self::stat( 'Accepted', $num( $s['upsells'] ) ) . self::stat( 'Rate', self::rate( min( $s['upsells'], $s['up_shown'] ), $s['up_shown'] ) ), self::gear( 'upsell', 'Upsell settings' ) );
@@ -496,7 +502,7 @@ class AmarCheckout_Admin {
 		}
 		$own = $ty && 'publish' === $ty->post_status;
 		self::step( 'thankyou', 'Thank you', $own ? get_the_title( $ty ) : ( $f['ty_on'] ? 'Ready-made page' : 'WooCommerce page' ), $ty && ! $own ? self::pill( 'Page is a draft' ) : self::step_link( $own && $f['ty_on'] ? $ty : null, 'tygen' ),
-			self::stat( 'Views', $num( $s['ty_views'] ) ), ( $own ? self::icon_link( 'eye', 'View page', get_permalink( $ty ), 'target="_blank"' ) : '' ) . self::icon_link( 'pen', $edit, AmarCheckout_Pages::link( $id, 'thankyou' ), '', 'ac-savefirst' ) . self::gear( 'thanks', 'Thank you page settings' ) );
+			self::stat( 'Views', $num( $s['ty_views'] ) ), ( $own ? self::icon_link( 'eye', 'View page', get_permalink( $ty ), 'target="_blank"' ) : '' ) . self::icon_link( 'pen', $edit, AmarCheckout_Pages::link( $id, 'thankyou' ), '', 'ac-savefirst' ) . self::gear( 'thanks', 'Thank you page settings' ), '', $own ? $ty : null );
 	}
 
 	private static function offer_row( $i, $o, $open = false ) {
@@ -886,6 +892,19 @@ class AmarCheckout_Admin {
 			$slugs[ $kind ] = ob_get_clean();
 		}
 		wp_send_json_success( array( 'steps' => $steps, 'slugs' => $slugs ) );
+	}
+
+	/** Renames a step at once, apart from the unsaved settings of the flow. */
+	public static function ajax_name() {
+		$id = absint( $_POST['id'] ?? 0 ); // phpcs:ignore
+		self::check( $id );
+		$kind = sanitize_key( $_POST['kind'] ?? '' ); // phpcs:ignore
+		$raw  = $_POST['name'] ?? ''; // phpcs:ignore
+		$name = isset( AmarCheckout_Pages::KINDS[ $kind ] ) && is_string( $raw ) ? AmarCheckout_Pages::rename( $id, $kind, wp_unslash( $raw ) ) : '';
+		if ( '' === $name ) {
+			wp_send_json_error( array( 'message' => 'The name was not changed.' ) );
+		}
+		wp_send_json_success( array( 'name' => $name ) );
 	}
 
 	public static function ajax_status() {
