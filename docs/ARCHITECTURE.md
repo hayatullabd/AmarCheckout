@@ -49,6 +49,7 @@ The page asks for its nonce after loading, so a cached page never holds an expir
 | --- | --- |
 | Post type `amarco` | A flow. Its settings are in the meta key `_amarco`. |
 | Post type `amarco_step` | A checkout or thank you page |
+| Order meta `_amarco_fields`, `_amarco_f_{id}` | Answers to the owner's own fields: all with their labels, and one value per field ID |
 | Table `{prefix}amarco_leads` | Incomplete orders, one row per flow and phone number |
 | Table `{prefix}amarco_daily` | Daily visitors, orders and order value per flow |
 | Table `{prefix}amarco_hits` | Short-lived counters for the limits. Addresses are stored as hashes. |

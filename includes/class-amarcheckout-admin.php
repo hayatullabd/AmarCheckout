@@ -533,6 +533,15 @@ class AmarCheckout_Admin {
 		echo '<div class="ac-row ac-flat"><span class="ac-grip" title="Drag to reorder">' . self::icon( 'grip' ) . '</span><input type="text" name="' . esc_attr( $n ) . '[label]" value="' . esc_attr( $s['label'] ) . '" placeholder="Area name" aria-label="Area name"><div class="ac-money"><b>' . esc_html( html_entity_decode( get_woocommerce_currency_symbol() ) ) . '</b><input type="number" min="0" step="any" name="' . esc_attr( $n ) . '[cost]" value="' . esc_attr( $s['cost'] ) . '" aria-label="Charge"></div>' . self::switcher( $n . '[default]', ! empty( $s['default'] ), 'Selected at start', 'class="ac-area"' ) . '<button type="button" class="ac-del">Remove</button></div>'; // phpcs:ignore
 	}
 
+	/** Marks a setting that only some field types have. The script shows and hides it when the type changes. */
+	private static function only( $type, $types ) {
+		return ' data-for="' . esc_attr( $types ) . '"' . ( in_array( $type, explode( ' ', $types ), true ) ? '' : ' hidden' );
+	}
+
+	private static function limit_hint( $type ) {
+		return '<small' . self::only( $type, 'date datetime' ) . '>today, +3 (days from today) or 2027-01-31</small><small' . self::only( $type, 'time' ) . '>For example 10:00</small>';
+	}
+
 	private static function field_row( $i, $f, $open = false ) {
 		$n    = "amarco[fields][$i]";
 		$own  = 0 === strpos( $f['key'], 'c_' ) || '__k__' === $f['key'];
@@ -545,12 +554,26 @@ class AmarCheckout_Admin {
 			<div class="ac-body">
 				<input type="hidden" name="<?php echo esc_attr( $n ); ?>[key]" value="<?php echo esc_attr( $f['key'] ); ?>">
 				<div class="ac-f ac-half"><label>Label</label><input class="ac-rn" type="text" name="<?php echo esc_attr( $n ); ?>[label]" value="<?php echo esc_attr( $f['label'] ); ?>"></div>
-				<div class="ac-f ac-half"><label>Hint inside the box</label><input type="text" name="<?php echo esc_attr( $n ); ?>[ph]" value="<?php echo esc_attr( $f['ph'] ); ?>"></div>
+				<div class="ac-f ac-half"<?php echo self::only( $f['type'], 'text tel email textarea number select district' ); // phpcs:ignore ?>><label>Placeholder</label><input type="text" name="<?php echo esc_attr( $n ); ?>[ph]" value="<?php echo esc_attr( $f['ph'] ); ?>"></div>
 				<?php if ( $own ) : ?>
-				<div class="ac-f"><label>Type</label><select class="ac-type" name="<?php echo esc_attr( $n ); ?>[type]"><?php foreach ( AmarCheckout_Flow::custom_types() as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $f['type'], $k ); ?>><?php echo esc_html( $l ); ?></option><?php endforeach; ?></select></div>
-				<div class="ac-f ac-opts"<?php echo AmarCheckout_Flow::has_choices( $f['type'] ) ? '' : ' hidden'; ?>><label>Choices, one per line</label><textarea rows="3" name="<?php echo esc_attr( $n ); ?>[options]"><?php echo esc_textarea( $f['options'] ); ?></textarea></div>
+				<div class="ac-f ac-half"><label>Type</label><select class="ac-type" name="<?php echo esc_attr( $n ); ?>[type]"><?php foreach ( AmarCheckout_Flow::custom_types() as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>" <?php selected( $f['type'], $k ); ?>><?php echo esc_html( $l ); ?></option><?php endforeach; ?></select></div>
+				<div class="ac-f ac-half"><label>Field ID</label><input class="ac-fid" type="text" name="<?php echo esc_attr( $n ); ?>[id]" value="<?php echo esc_attr( $f['id'] ); ?>" maxlength="40" spellcheck="false" placeholder="e.g. delivery_time"<?php echo '' === $f['id'] ? ' data-auto="1"' : ''; ?>><small>Saved on the order as <code>_amarco_f_<span><?php echo esc_html( $f['id'] ); ?></span></code>. Keep it the same once orders use it.</small></div>
+				<div class="ac-f"<?php echo self::only( $f['type'], 'select radio' ); // phpcs:ignore ?>><label>Choices, one per line</label><textarea rows="3" name="<?php echo esc_attr( $n ); ?>[options]"><?php echo esc_textarea( $f['options'] ); ?></textarea></div>
+				<div class="ac-f ac-half"<?php echo self::only( $f['type'], 'text textarea number select radio hidden' ); // phpcs:ignore ?>><label>Default value</label><input type="text" name="<?php echo esc_attr( $n ); ?>[def]" value="<?php echo esc_attr( $f['def'] ); ?>"><small<?php echo self::only( $f['type'], 'select radio' ); // phpcs:ignore ?>>Exactly as one of the choices. Empty = nothing chosen.</small><small<?php echo self::only( $f['type'], 'hidden' ); // phpcs:ignore ?>>Saved with every order. Customers never see it.</small></div>
+				<div class="ac-f ac-half"<?php echo self::only( $f['type'], 'number date time datetime' ); // phpcs:ignore ?>><label>Minimum</label><input type="text" name="<?php echo esc_attr( $n ); ?>[min]" value="<?php echo esc_attr( $f['min'] ); ?>"><?php echo self::limit_hint( $f['type'] ); // phpcs:ignore ?></div>
+				<div class="ac-f ac-half"<?php echo self::only( $f['type'], 'number date time datetime' ); // phpcs:ignore ?>><label>Maximum</label><input type="text" name="<?php echo esc_attr( $n ); ?>[max]" value="<?php echo esc_attr( $f['max'] ); ?>"><?php echo self::limit_hint( $f['type'] ); // phpcs:ignore ?></div>
 				<?php endif; ?>
-				<div class="ac-f ac-inline"><?php echo self::switcher( $n . '[half]', (bool) $f['half'], 'Half width' ); // phpcs:ignore ?><?php if ( $own ) : ?><button type="button" class="ac-del">Remove</button><?php endif; ?></div>
+				<div class="ac-f ac-half"<?php echo self::only( $f['type'], 'text tel email textarea number date time datetime select radio checkbox district' ); // phpcs:ignore ?>><label>Width</label><select name="<?php echo esc_attr( $n ); ?>[width]"><?php foreach ( array( 100 => '100%', 50 => '50%', 33 => '33%' ) as $k => $l ) : ?><option value="<?php echo (int) $k; ?>" <?php selected( (int) $f['width'], $k ); ?>><?php echo esc_html( $l ); ?></option><?php endforeach; ?></select></div>
+				<div class="ac-f ac-inline">
+					<input type="hidden" name="<?php echo esc_attr( $n ); ?>[form]" value="1">
+					<?php if ( $own ) : ?>
+					<input type="hidden" name="<?php echo esc_attr( $n ); ?>[email]" value="0">
+					<?php echo self::switcher( $n . '[email]', (bool) $f['email'], 'Show in email' ); // phpcs:ignore ?>
+					<span<?php echo self::only( $f['type'], 'checkbox' ); // phpcs:ignore ?>><?php echo self::switcher( $n . '[tick]', '' !== $f['def'], 'Ticked at start' ); // phpcs:ignore ?></span>
+					<?php endif; ?>
+					<?php if ( ! $lock ) : ?><span<?php echo self::only( $f['type'], 'text tel email textarea number date time datetime select radio district' ); // phpcs:ignore ?> title="Customers open it with a tap. Only for fields that are not required."><?php echo self::switcher( $n . '[fold]', (bool) $f['fold'], 'Collapsible' ); // phpcs:ignore ?></span><?php endif; ?>
+					<?php if ( $own ) : ?><button type="button" class="ac-del">Remove</button><?php endif; ?>
+				</div>
 			</div>
 		</details>
 		<?php
@@ -609,7 +632,7 @@ class AmarCheckout_Admin {
 
 	private static function panel_fields() {
 		self::card( 'Field Editor', 'Drag to change the order. Answers to your own fields appear in the order, the order email and the thank you page.', function () {
-			self::rows( self::$flow['fields'], 'field_row', array( 'key' => '__k__', 'type' => 'text', 'label' => '', 'ph' => '', 'on' => 1, 'req' => 0, 'half' => 0, 'options' => '' ), 'Add field', '<span>Label</span><span>Type</span><span>Enable</span><span>Required</span>' );
+			self::rows( self::$flow['fields'], 'field_row', array( 'key' => '__k__', 'type' => 'text', 'label' => '', 'ph' => '', 'on' => 1, 'req' => 0, 'options' => '', 'id' => '', 'width' => 100, 'def' => '', 'min' => '', 'max' => '', 'email' => 1, 'fold' => 0 ), 'Add field', '<span>Label</span><span>Type</span><span>Enable</span><span>Required</span>' );
 		} );
 	}
 
@@ -635,8 +658,8 @@ class AmarCheckout_Admin {
 			self::fields_of( array( 'heading', 'subheading' ) );
 			self::texts_of( array( 'delivery', 'pay', 'cod', 'charge', 'total', 'free', 'soldout', 'coupon', 'coupon_btn', 'discount', 'ship_wait' ) );
 		} );
-		self::card( 'Validation Error Messages', '{field} becomes the field label.', function () {
-			self::texts_of( array( 'required', 'phone', 'email', 'offer', 'shipping', 'ship_none', 'ship_new', 'payment', 'coupon_bad', 'stock', 'changed', 'repeat', 'busy', 'failed', 'network' ) );
+		self::card( 'Validation Error Messages', '{field} becomes the field label, {limits} the lowest and highest value.', function () {
+			self::texts_of( array( 'required', 'range', 'phone', 'email', 'offer', 'shipping', 'ship_none', 'ship_new', 'payment', 'coupon_bad', 'stock', 'changed', 'repeat', 'busy', 'failed', 'network' ) );
 		} );
 	}
 
@@ -893,6 +916,9 @@ class AmarCheckout_Admin {
 		$n = 0;
 		echo '<form class="ac-lead" data-nonce="' . esc_attr( wp_create_nonce( 'amarco_confirm' ) ) . '" novalidate><input type="hidden" name="lead" value="' . (int) $r->id . '"><section class="ac-card"><header><h3>Customer</h3></header><div class="ac-body">';
 		foreach ( AmarCheckout_Checkout::fields( $flow ) as $f ) {
+			if ( 'hidden' === $f['type'] ) {
+				continue; // Added by itself when the order is made.
+			}
 			$x    = (string) ( $v[ $f['name'] ] ?? '' );
 			$id   = 'ac-l-' . $f['name'];
 			$attr = 'id="' . esc_attr( $id ) . '" name="' . esc_attr( $f['name'] ) . '"' . ( $f['req'] ? ' data-req="1"' : '' );
@@ -900,7 +926,7 @@ class AmarCheckout_Admin {
 				echo '<div class="ac-f"><label class="ac-switch"><input type="checkbox" value="1" ' . $attr . checked( $x, '1', false ) . '><i></i><span>' . esc_html( $f['label'] ) . '</span></label></div>'; // phpcs:ignore
 				continue;
 			}
-			echo '<div class="ac-f' . ( $f['half'] ? ' ac-half' : '' ) . '"><label for="' . esc_attr( $id ) . '">' . esc_html( $f['label'] ) . ( $f['req'] ? ' <em class="ac-miss"' . ( '' === $x ? '' : ' hidden' ) . '>Missing</em>' : '' ) . '</label>';
+			echo '<div class="ac-f' . ( 100 === (int) $f['width'] ? '' : ' ac-half' ) . '"><label for="' . esc_attr( $id ) . '">' . esc_html( $f['label'] ) . ( $f['req'] ? ' <em class="ac-miss"' . ( '' === $x ? '' : ' hidden' ) . '>Missing</em>' : '' ) . '</label>';
 			if ( 'textarea' === $f['type'] ) {
 				echo '<textarea rows="2" ' . $attr . '>' . esc_textarea( $x ) . '</textarea>'; // phpcs:ignore
 			} elseif ( in_array( $f['type'], array( 'select', 'radio', 'district' ), true ) ) {
@@ -912,7 +938,7 @@ class AmarCheckout_Admin {
 				}
 				echo '</select>';
 			} else {
-				echo '<input type="' . esc_attr( $f['type'] ) . '" ' . $attr . ' value="' . esc_attr( $x ) . '">'; // phpcs:ignore
+				echo '<input type="' . esc_attr( 'datetime' === $f['type'] ? 'datetime-local' : $f['type'] ) . '" ' . ( 'number' === $f['type'] ? 'step="any" ' : '' ) . $attr . ' value="' . esc_attr( $x ) . '">'; // phpcs:ignore
 			}
 			echo '</div>';
 		}

@@ -17,7 +17,8 @@ class AmarCheckout_Checkout {
 		add_action( 'template_redirect', array( __CLASS__, 'preview' ), -1 );
 		add_filter( 'woocommerce_email_order_meta_fields', function ( $f, $admin, $order ) {
 			foreach ( (array) $order->get_meta( '_amarco_fields' ) as $i => $x ) {
-				if ( is_array( $x ) ) {
+				// Hidden answers are notes for the shop, not for the customer.
+				if ( is_array( $x ) && ( $x['email'] ?? 1 ) && ( $admin || empty( $x['hidden'] ) ) ) {
 					$f[ 'amarco_' . $i ] = array( 'label' => esc_html( $x[0] ), 'value' => esc_html( $x[1] ) );
 				}
 			}
@@ -102,7 +103,8 @@ class AmarCheckout_Checkout {
 
 		self::$flow = $flow;
 		$t          = self::messages();
-		$fields     = self::fields( $flow );
+		// Hidden answers are added on the server, so the page does not give them away.
+		$fields     = array_values( array_filter( self::fields( $flow ), function ( $f ) { return 'hidden' !== $f['type']; } ) );
 
 		$bump     = AmarCheckout_Flow::extra( $flow, 'bump' );
 		$gateways = self::gateways( $flow );
@@ -151,7 +153,7 @@ class AmarCheckout_Checkout {
 			'auto'     => $flow['coupon_auto'],
 			'tabText'  => $flow['tab_anim'] ? $t['tab'] : '',
 			'btnTotal' => (bool) $flow['btn_total'],
-			'fields'   => array_map( function ( $f ) { return array( 'n' => $f['name'], 'type' => $f['type'], 'label' => $f['label'], 'req' => (bool) $f['req'] ); }, $fields ),
+			'fields'   => array_map( function ( $f ) { return array( 'n' => $f['name'], 'type' => $f['type'], 'label' => $f['label'], 'req' => (bool) $f['req'], 'def' => AmarCheckout_Flow::start( $f ), 'min' => $f['min'], 'max' => $f['max'] ); }, $fields ),
 		);
 		$key = $flow['gmap'] ? AmarCheckout_Settings::get( 'gmap' ) : '';
 		if ( $key ) {
@@ -262,32 +264,41 @@ class AmarCheckout_Checkout {
 		$auto  = array( 'name' => 'name', 'phone' => 'tel', 'address' => 'street-address', 'email' => 'email', 'district' => 'address-level1' );
 		$attr  = 'id="' . esc_attr( $id ) . '" name="' . esc_attr( $f['name'] ) . '"' . ( $f['req'] ? ' aria-required="true"' : '' );
 		$text  = $attr . ' autocomplete="' . ( $auto[ $f['key'] ] ?? 'off' ) . '" placeholder="' . esc_attr( $f['ph'] ) . '"';
-		$class = 'of-field' . ( $f['half'] ? ' of-half' : '' );
+		$width = 50 === (int) $f['width'] ? ' of-half' : ( 33 === (int) $f['width'] ? ' of-third' : '' );
+		$class = 'of-field' . $width;
+		$start = AmarCheckout_Flow::start( $f );
+		if ( $f['fold'] && ! $f['req'] && 'checkbox' !== $f['type'] ) {
+			echo '<details class="of-fold' . $width . '"><summary>' . esc_html( $f['label'] ) . '</summary>'; // phpcs:ignore
+			self::field( $uid, array( 'fold' => 0, 'width' => 100 ) + $f );
+			echo '</details>';
+			return;
+		}
 		if ( 'checkbox' === $f['type'] ) {
-			echo '<p class="' . $class . '"><label class="of-tickbox" for="' . esc_attr( $id ) . '"><input type="checkbox" value="1" ' . $attr . '><span>' . esc_html( $f['label'] ) . $star . '</span></label></p>'; // phpcs:ignore
+			echo '<p class="' . $class . '"><label class="of-tickbox" for="' . esc_attr( $id ) . '"><input type="checkbox" value="1" ' . $attr . checked( $start, '1', false ) . '><span>' . esc_html( $f['label'] ) . $star . '</span></label></p>'; // phpcs:ignore
 			return;
 		}
 		if ( 'radio' === $f['type'] ) {
-			echo '<fieldset class="of-set of-choice' . ( $f['half'] ? ' of-half' : '' ) . '" role="radiogroup"' . ( $f['req'] ? ' aria-required="true"' : '' ) . '><legend>' . esc_html( $f['label'] ) . $star . '</legend>'; // phpcs:ignore
+			echo '<fieldset class="of-set of-choice' . $width . '" role="radiogroup"' . ( $f['req'] ? ' aria-required="true"' : '' ) . '><legend>' . esc_html( $f['label'] ) . $star . '</legend>'; // phpcs:ignore
 			foreach ( array_unique( AmarCheckout_Flow::options( $f ) ) as $o ) {
-				echo '<label class="of-row"><input type="radio" name="' . esc_attr( $f['name'] ) . '" value="' . esc_attr( $o ) . '"><span>' . esc_html( $o ) . '</span></label>';
+				echo '<label class="of-row"><input type="radio" name="' . esc_attr( $f['name'] ) . '" value="' . esc_attr( $o ) . '"' . checked( $start, $o, false ) . '><span>' . esc_html( $o ) . '</span></label>';
 			}
 			echo '</fieldset>';
 			return;
 		}
 		echo '<p class="' . $class . '"><label for="' . esc_attr( $id ) . '">' . esc_html( $f['label'] ) . $star . '</label>'; // phpcs:ignore
 		if ( 'textarea' === $f['type'] ) {
-			echo '<textarea rows="2" ' . $text . '></textarea>'; // phpcs:ignore
+			echo '<textarea rows="2" ' . $text . '>' . esc_textarea( $start ) . '</textarea>'; // phpcs:ignore
 		} elseif ( in_array( $f['type'], array( 'select', 'district' ), true ) ) {
 			$opts = AmarCheckout_Flow::options( $f );
 			$opts = 'district' === $f['type'] ? self::districts() : array_combine( $opts, $opts );
 			echo '<select ' . $attr . '><option value="">' . esc_html( '' !== $f['ph'] ? $f['ph'] : '---' ) . '</option>'; // phpcs:ignore
 			foreach ( $opts as $v => $l ) {
-				echo '<option value="' . esc_attr( $v ) . '">' . esc_html( html_entity_decode( $l ) ) . '</option>';
+				echo '<option value="' . esc_attr( $v ) . '"' . selected( $start, (string) $v, false ) . '>' . esc_html( html_entity_decode( $l ) ) . '</option>';
 			}
 			echo '</select>';
 		} else {
-			echo '<input type="' . esc_attr( $f['type'] ) . '" ' . ( 'number' === $f['type'] ? 'step="any" ' : '' ) . $text . '>'; // phpcs:ignore
+			// The script sets the limits of dates, because "today" must be right on a cached page too.
+			echo '<input type="' . esc_attr( 'datetime' === $f['type'] ? 'datetime-local' : $f['type'] ) . '" ' . ( 'number' === $f['type'] ? 'step="any" ' : '' ) . $text . ( '' === $start ? '' : ' value="' . esc_attr( $start ) . '"' ) . '>'; // phpcs:ignore
 		}
 		echo '</p>';
 	}
@@ -363,6 +374,13 @@ class AmarCheckout_Checkout {
 		wp_send_json_error( array( 'message' => self::messages()[ $key ], 'field' => $field ) );
 	}
 
+	private static function out_of_range( $f ) {
+		$min  = AmarCheckout_Flow::limit( $f, 'min' );
+		$max  = AmarCheckout_Flow::limit( $f, 'max' );
+		$both = '' !== $min && '' !== $max ? "($min - $max)" : ( '' !== $min ? "(≥ $min)" : ( '' !== $max ? "(≤ $max)" : '' ) );
+		wp_send_json_error( array( 'message' => str_replace( array( '{field}', ' {limits}', '{limits}' ), array( $f['label'], '' === $both ? '' : " $both", $both ), self::messages()['range'] ), 'field' => $f['name'] ) );
+	}
+
 	private static function add_line( $order, $product, $qty, $amount ) {
 		$net = (float) wc_get_price_excluding_tax( $product, array( 'qty' => 1, 'price' => $amount ) );
 		return $order->add_product( $product, $qty, array( 'subtotal' => $net, 'total' => $net ) );
@@ -380,7 +398,9 @@ class AmarCheckout_Checkout {
 		foreach ( self::fields( $flow ) as $f ) {
 			$raw = isset( $_POST[ $f['name'] ] ) && is_string( $_POST[ $f['name'] ] ) ? wp_unslash( $_POST[ $f['name'] ] ) : ''; // phpcs:ignore
 			$v   = mb_substr( trim( 'textarea' === $f['type'] ? sanitize_textarea_field( $raw ) : sanitize_text_field( $raw ) ), 0, 2000 );
-			if ( 'phone' === $f['key'] ) {
+			if ( 'hidden' === $f['type'] ) {
+				$v = $f['def'];
+			} elseif ( 'phone' === $f['key'] ) {
 				$v = self::phone( $v, $flow['bd_phone'] );
 				if ( ! $v && $strict ) {
 					self::fail( 'phone', 'phone' );
@@ -394,13 +414,21 @@ class AmarCheckout_Checkout {
 					self::fail( 'email', $f['name'] );
 				}
 				$v = '';
+			} elseif ( '' !== $v && ! AmarCheckout_Flow::well_formed( $f['type'], $v ) ) {
+				if ( $strict ) {
+					self::out_of_range( $f );
+				}
+				$v = '';
+			} elseif ( $strict && '' !== $v && ! AmarCheckout_Flow::in_limits( $f, $v ) ) {
+				self::out_of_range( $f );
 			}
 			if ( $strict && $f['req'] && '' === $v ) {
 				wp_send_json_error( array( 'message' => str_replace( '{field}', $f['label'], self::messages()['required'] ), 'field' => $f['name'] ) );
 			}
 			if ( 0 === strpos( $f['key'], 'c_' ) ) {
 				if ( '' !== $v ) {
-					$custom[] = array( $f['label'], 'checkbox' === $f['type'] ? '✓' : $v );
+					$shown    = 'checkbox' === $f['type'] ? '✓' : ( 'datetime' === $f['type'] ? str_replace( 'T', ' ', $v ) : $v );
+					$custom[] = array( $f['label'], $shown, 'id' => $f['id'], 'raw' => $v, 'email' => $f['email'], 'hidden' => 'hidden' === $f['type'] ? 1 : 0 );
 				}
 			} else {
 				$values[ $f['key'] ] = $v;
@@ -492,6 +520,9 @@ class AmarCheckout_Checkout {
 		$order->set_customer_note( $values['note'] ?? '' );
 		if ( $custom ) {
 			$order->update_meta_data( '_amarco_fields', $custom );
+			foreach ( $custom as $x ) {
+				$order->update_meta_data( AmarCheckout_Flow::meta_key( $x['id'] ), $x['raw'] );
+			}
 		}
 		return $order;
 	}

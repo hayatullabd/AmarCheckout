@@ -145,12 +145,19 @@ body.amarco-ty-page{margin:0;background:#f3f4f2}
 .amarco a.of-btn{text-align:center;text-decoration:none}
 .amarco .of-sub{text-align:center;margin:-8px 0 18px}
 .amarco .of-note{text-align:center;font-size:.9em;color:var(--of-soft);margin:10px 0 0}
-.amarco .of-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
-.amarco :is(.of-field,.of-choice){grid-column:1/-1}
+.amarco .of-fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0 12px}
+.amarco :is(.of-field,.of-choice,.of-fold){grid-column:1/-1}
 .amarco .of-choice i{color:#b3261e;font-style:normal}
 .amarco .of-choice .of-row{cursor:pointer}
 .amarco .of-choice .of-row span{min-width:0;overflow-wrap:anywhere}
-@container (min-width:340px){.amarco .of-half{grid-column:span 1}}
+@container (min-width:340px){.amarco .of-half{grid-column:span 3}}
+@container (min-width:480px){.amarco .of-third{grid-column:span 2}}
+.amarco .of-fold{margin:0 0 12px}
+.amarco .of-fold>summary{display:inline-flex;align-items:center;gap:6px;min-height:32px;list-style:none;color:var(--of-accent);font-weight:600;cursor:pointer}
+.amarco .of-fold>summary::-webkit-details-marker{display:none}
+.amarco .of-fold>summary::before{content:"+";font-size:1.2em;line-height:1}
+.amarco .of-fold[open]>summary::before{content:"\2212"}
+.amarco .of-fold>.of-field>label,.amarco .of-fold>.of-choice>legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .amarco .of-field .of-tickbox{display:flex;gap:10px;align-items:flex-start;font-weight:400}
 .amarco .of-field .of-tickbox input{display:block;width:20px;min-height:0;height:20px;padding:0}
 .amarco-step{padding:24px 16px 40px}

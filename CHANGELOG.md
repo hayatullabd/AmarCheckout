@@ -4,6 +4,18 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-28
+
+### Added
+- Field Editor: a fixed Field ID for every own field. The answer is also saved on the order under `_amarco_f_{id}`, so exports and other plugins keep working when the label changes.
+- Field Editor: default value, width 33%, "Show in email" and "Collapsible".
+- New field types: Time, Date and time, and Hidden. A hidden value is saved with every order, and customers never see it.
+- Minimum and maximum for numbers, dates and times. Dates also understand `today` and `+3` (days from today).
+- The CartFlows import takes over field ID, default value, 33% width, "Show in email", collapsible, and hidden and time fields.
+
+### Changed
+- Numbers, dates and times are checked on the server too.
+
 ## [1.26.0] - 2026-12-28
 
 ### Added
@@ -111,6 +123,7 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 - First public release, with automatic updates from GitHub Releases.
 
 [Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.25.0...HEAD
+[1.27.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.27.0
 [1.26.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.26.0
 [1.25.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.25.0
 [1.21.1]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.21.1

@@ -276,6 +276,7 @@
 			err.hidden = false;
 			var f = field && form.querySelector('[name="' + field + '"]');
 			if (f) {
+				if (f.closest('.of-fold')) { f.closest('.of-fold').open = true; }
 				f.closest('.of-field,.of-set').classList.add('of-bad');
 				f.focus({ preventScroll: true });
 			}
@@ -287,11 +288,32 @@
 			if (x.type === 'radio') { e = form.querySelector('[name="' + x.n + '"]:checked'); return e ? e.value : ''; }
 			return x.type === 'checkbox' ? (e.checked ? '1' : '') : e.value;
 		}
+		// "today" and "+3" are counted here, so that a cached page never shows yesterday.
+		function limit(x, which) {
+			var v = x[which] || '', day;
+			if (v !== 'today' && v[0] !== '+') { return v; }
+			day = new Date();
+			day.setDate(day.getDate() + (parseInt(v, 10) || 0));
+			return day.getFullYear() + '-' + ('0' + (day.getMonth() + 1)).slice(-2) + '-' + ('0' + day.getDate()).slice(-2);
+		}
+		function outside(x, v) {
+			var min = limit(x, 'min'), max = limit(x, 'max'), n = x.type === 'number', of = function (s) { return n ? parseFloat(s) : s; };
+			if (x.type === 'datetime') { v = v.slice(0, 10); }
+			if (!v || !((min && of(v) < of(min)) || (max && of(v) > of(max)))) { return ''; }
+			var both = min && max ? '(' + min + ' - ' + max + ')' : min ? '(≥ ' + min + ')' : '(≤ ' + max + ')';
+			return d.msg.range.replace('{field}', x.label).replace('{limits}', both);
+		}
+		d.fields.forEach(function (x) {
+			var e = form.elements[x.n], more = x.type === 'datetime', min = limit(x, 'min'), max = limit(x, 'max');
+			if (min) { e.min = min + (more ? 'T00:00' : ''); }
+			if (max) { e.max = max + (more ? 'T23:59' : ''); }
+		});
 		function check() {
 			if (!form.querySelector('[name="offer[]"]:checked')) { return [d.msg.offer]; }
 			for (var i = 0; i < d.fields.length; i++) {
 				var f = d.fields[i], v = answer(f).trim();
 				if (f.req && !v) { return [d.msg.required.replace('{field}', f.label), f.n]; }
+				if (outside(f, v)) { return [outside(f, v), f.n]; }
 				if (f.n === 'phone' && !phoneOk()) { return [d.msg.phone, f.n]; }
 				if (f.type === 'email' && v && !/^\S+@\S+\.\S+$/.test(v)) { return [d.msg.email, f.n]; }
 			}
@@ -395,12 +417,14 @@
 		}
 		function fill(vals) {
 			d.fields.forEach(function (x) {
-				var e = form.elements[x.n], v = vals[x.n];
-				// Never over something the browser or the customer already filled in.
-				if (!e || typeof v !== 'string' || !v) { return; }
+				var e = form.elements[x.n], v = vals[x.n], def = x.def || '';
+				// Never over something the browser or the customer already filled in. A default value may be replaced.
+				if (!e || typeof v !== 'string' || v === def || answer(x) !== def) { return; }
 				if (x.type === 'radio') {
-					if (!answer(x)) { form.querySelectorAll('[name="' + x.n + '"]').forEach(function (r) { r.checked = r.value === v; }); }
-				} else if (x.type === 'checkbox') { e.checked = true; } else if (!e.value) { e.value = v; if (e.tagName === 'SELECT' && e.selectedIndex < 0) { e.value = ''; } }
+					form.querySelectorAll('[name="' + x.n + '"]').forEach(function (r) { r.checked = r.value === v; });
+				} else if (x.type === 'checkbox') { e.checked = !!v; } else { e.value = v; if (e.tagName === 'SELECT' && e.selectedIndex < 0) { e.value = def; } }
+				var fold = form.querySelector('[name="' + x.n + '"]').closest('.of-fold');
+				if (fold && v) { fold.open = true; }
 			});
 		}
 		function restore() {

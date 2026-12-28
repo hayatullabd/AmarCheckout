@@ -114,7 +114,7 @@ class AmarCheckout_Flow {
 		if ( ! isset( $saved['ty_redirect'] ) ) {
 			$out['ty_redirect'] = '' !== $out['thanks_url'] ? 1 : 0; // Flows saved before the switch existed.
 		}
-		$out['fields']   = isset( $saved['fields'] ) ? $saved['fields'] : self::first_fields( $saved );
+		$out['fields']   = isset( $saved['fields'] ) ? array_map( array( __CLASS__, 'whole_field' ), $saved['fields'] ) : self::first_fields( $saved );
 		$out['texts']    = isset( $saved['texts'] ) ? $saved['texts'] : array();
 		$out['id']       = (int) $id;
 		return $out;
@@ -139,7 +139,7 @@ class AmarCheckout_Flow {
 	}
 
 	public static function custom_types() {
-		return array( 'text' => 'Short text', 'textarea' => 'Long text', 'number' => 'Number', 'date' => 'Date', 'select' => 'Dropdown list', 'radio' => 'Bullet points (choose one)', 'checkbox' => 'Tick box' );
+		return array( 'text' => 'Short text', 'textarea' => 'Long text', 'number' => 'Number', 'date' => 'Date', 'time' => 'Time', 'datetime' => 'Date and time', 'select' => 'Dropdown list', 'radio' => 'Bullet points (choose one)', 'checkbox' => 'Tick box', 'hidden' => 'Hidden' );
 	}
 
 	/** Types whose answer is one of the owner's choices. */
@@ -147,12 +147,74 @@ class AmarCheckout_Flow {
 		return in_array( $type, array( 'select', 'radio' ), true );
 	}
 
+	/** Fills in what a field saved by an older version does not have yet. */
+	public static function whole_field( $f ) {
+		return $f + array( 'id' => $f['key'], 'width' => empty( $f['half'] ) ? 100 : 50, 'def' => '', 'min' => '', 'max' => '', 'email' => 1, 'fold' => 0 );
+	}
+
+	/** Meta key of one answer on the order. It depends on the field ID only, so a new label breaks no export. */
+	public static function meta_key( $id ) {
+		return '_amarco_f_' . $id;
+	}
+
+	/** A limit as the owner typed it, or empty when it makes no sense for this type. */
+	private static function clean_limit( $type, $v ) {
+		$v  = strtolower( trim( sanitize_text_field( $v ) ) );
+		$ok = array(
+			'number'   => '/^-?\d+(\.\d+)?$/',
+			'time'     => '/^([01]\d|2[0-3]):[0-5]\d$/',
+			'date'     => '/^(today|\+\d{1,3}|\d{4}-\d\d-\d\d)$/',
+			'datetime' => '/^(today|\+\d{1,3}|\d{4}-\d\d-\d\d)$/',
+		);
+		return isset( $ok[ $type ] ) && preg_match( $ok[ $type ], $v ) ? $v : '';
+	}
+
+	/** Today's value of a limit: "today" and "+3" (days from today) follow the clock of the site. */
+	public static function limit( $f, $which ) {
+		$v = $f[ $which ];
+		if ( 'today' === $v || '+' === substr( $v, 0, 1 ) ) {
+			return current_datetime()->modify( '+' . (int) $v . ' days' )->format( 'Y-m-d' );
+		}
+		return $v;
+	}
+
+	/** Is this answer a real number, date or time? */
+	public static function well_formed( $type, $v ) {
+		if ( 'number' === $type ) {
+			return is_numeric( $v );
+		}
+		$form = array( 'date' => 'Y-m-d', 'time' => 'H:i', 'datetime' => 'Y-m-d\TH:i' );
+		if ( ! isset( $form[ $type ] ) ) {
+			return true;
+		}
+		$d = DateTime::createFromFormat( '!' . $form[ $type ], $v );
+		return $d && $d->format( $form[ $type ] ) === $v;
+	}
+
+	public static function in_limits( $f, $v ) {
+		$min = self::limit( $f, 'min' );
+		$max = self::limit( $f, 'max' );
+		if ( 'number' === $f['type'] ) {
+			return ( '' === $min || (float) $v >= (float) $min ) && ( '' === $max || (float) $v <= (float) $max );
+		}
+		$v = 'datetime' === $f['type'] ? substr( $v, 0, 10 ) : $v; // Limits are whole days.
+		return ( '' === $min || strcmp( $v, $min ) >= 0 ) && ( '' === $max || strcmp( $v, $max ) <= 0 );
+	}
+
+	/** The value a field starts with. */
+	public static function start( $f ) {
+		if ( 'checkbox' === $f['type'] ) {
+			return '' === $f['def'] ? '' : '1';
+		}
+		return self::has_choices( $f['type'] ) && ! in_array( $f['def'], self::options( $f ), true ) ? '' : $f['def'];
+	}
+
 	/** Field list for new flows, and for flows saved before the field editor existed. */
 	private static function first_fields( $old ) {
 		$out = array();
 		foreach ( self::builtin() as $k => $b ) {
 			$label = ! empty( $old[ 'label_' . $k ] ) ? sanitize_text_field( $old[ 'label_' . $k ] ) : $b[1];
-			$out[] = array( 'key' => $k, 'type' => $b[0], 'label' => $label, 'ph' => $b[2], 'on' => $b[3] || ! empty( $old[ 'show_' . $k ] ) ? 1 : 0, 'req' => $b[4], 'half' => 0, 'options' => '' );
+			$out[] = self::whole_field( array( 'key' => $k, 'type' => $b[0], 'label' => $label, 'ph' => $b[2], 'on' => $b[3] || ! empty( $old[ 'show_' . $k ] ) ? 1 : 0, 'req' => $b[4], 'half' => 0, 'options' => '' ) );
 		}
 		return $out;
 	}
@@ -160,6 +222,7 @@ class AmarCheckout_Flow {
 	private static function sanitize_fields( $rows ) {
 		$built = self::builtin();
 		$out   = array();
+		$ids   = array();
 		foreach ( $rows as $r ) {
 			if ( ! is_array( $r ) ) {
 				continue;
@@ -179,15 +242,35 @@ class AmarCheckout_Flow {
 			if ( isset( $out[ $k ] ) ) {
 				continue;
 			}
-			$fixed     = 'phone' === $k;
+			$own = ! isset( $built[ $k ] );
+			$id  = $k;
+			if ( $own ) {
+				$id = substr( trim( str_replace( '-', '_', sanitize_key( $r['id'] ?? '' ) ), '_' ), 0, 40 );
+				$id = '' === $id ? $k : $id;
+				for ( $base = $id, $i = 2; isset( $ids[ $id ] ); $i++ ) {
+					$id = $base . '_' . $i;
+				}
+				$ids[ $id ] = 1;
+			}
+			$width = (int) ( $r['width'] ?? ( empty( $r['half'] ) ? 100 : 50 ) );
+			$width = in_array( $width, array( 33, 50 ), true ) ? $width : 100;
+			$def   = $own ? ( 'checkbox' === $type ? ( empty( $r[ isset( $r['form'] ) ? 'tick' : 'def' ] ) ? '' : '1' ) : sanitize_text_field( $r['def'] ?? '' ) ) : '';
+			$fixed = 'phone' === $k;
 			$out[ $k ] = array(
 				'key'     => $k,
 				'type'    => $type,
 				'label'   => $label,
 				'ph'      => sanitize_text_field( $r['ph'] ?? '' ),
 				'on'      => $fixed || ! empty( $r['on'] ) ? 1 : 0,
-				'req'     => $fixed || ! empty( $r['req'] ) ? 1 : 0,
-				'half'    => empty( $r['half'] ) ? 0 : 1,
+				'req'     => $fixed || ( 'hidden' !== $type && ! empty( $r['req'] ) ) ? 1 : 0,
+				'half'    => 50 === $width ? 1 : 0, // Read by versions before 1.27.0.
+				'id'      => $id,
+				'width'   => $width,
+				'def'     => $def,
+				'min'     => $own ? self::clean_limit( $type, $r['min'] ?? '' ) : '',
+				'max'     => $own ? self::clean_limit( $type, $r['max'] ?? '' ) : '',
+				'email'   => ! isset( $r['email'] ) || $r['email'] ? 1 : 0,
+				'fold'    => $fixed || empty( $r['fold'] ) ? 0 : 1,
 				'options' => sanitize_textarea_field( $r['options'] ?? '' ),
 			);
 		}
@@ -233,6 +316,7 @@ class AmarCheckout_Flow {
 			'ty_wa'       => array( 'WhatsApp', 'Thank you page: WhatsApp button' ),
 			'offer'       => array( 'অনুগ্রহ করে একটি প্যাকেজ বেছে নিন।', 'Error: no package' ),
 			'required'    => array( '"{field}" ঘরটি পূরণ করুন।', 'Error: empty field' ),
+			'range'       => array( '"{field}" ঘরে সঠিক মান দিন {limits}।', 'Error: number, date or time not allowed' ),
 			'phone'       => array( 'সঠিক মোবাইল নম্বর লিখুন (যেমন 01712345678)।', 'Error: wrong phone' ),
 			'email'       => array( 'সঠিক ইমেইল লিখুন।', 'Error: wrong email' ),
 			'shipping'    => array( 'ডেলিভারি এলাকা বেছে নিন।', 'Error: no delivery area' ),

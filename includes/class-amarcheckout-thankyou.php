@@ -307,7 +307,7 @@ class AmarCheckout_Thankyou {
 				}
 				$more = $order->get_meta( '_amarco_fields' );
 				foreach ( array_merge( $rows, is_array( $more ) ? $more : array() ) as $r ) {
-					if ( '' !== $r[1] ) {
+					if ( '' !== $r[1] && empty( $r['hidden'] ) ) {
 						echo '<dt>' . esc_html( $r[0] ) . '</dt><dd>' . nl2br( esc_html( $r[1] ) ) . '</dd>';
 					}
 				}

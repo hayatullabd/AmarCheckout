@@ -129,6 +129,11 @@ class AmarCheckout_Cartflows {
 		return $out + array( 'content' => $n ? $body : trim( $body . "\n\n" . $code ), 'template' => '' );
 	}
 
+	/** CartFlows saved switches in several ways over the years. */
+	private static function on( $v ) {
+		return in_array( $v, array( true, 1, '1', 'yes', 'on', 'true', 'checked' ), true );
+	}
+
 	private static function fields( $step, $bangla ) {
 		$rows = array();
 		$map  = array( 'billing_first_name' => 'name', 'billing_phone' => 'phone', 'billing_address_1' => 'address', 'billing_state' => 'district', 'billing_email' => 'email', 'order_comments' => 'note' );
@@ -164,12 +169,16 @@ class AmarCheckout_Cartflows {
 			$ph  = is_scalar( $r['placeholder'] ?? '' ) ? (string) ( $r['placeholder'] ?? '' ) : '';
 			$row = array(
 				'key'     => $own ? $own : 'c_' . substr( md5( (string) $key ), 0, 8 ),
-				'type'    => array( 'textarea' => 'textarea', 'select' => 'select', 'radio' => 'radio', 'checkbox' => 'checkbox', 'number' => 'number', 'date' => 'date', 'datetime-local' => 'date' )[ is_string( $r['type'] ?? '' ) ? $r['type'] ?? '' : '' ] ?? 'text',
+				'type'    => array( 'textarea' => 'textarea', 'select' => 'select', 'radio' => 'radio', 'checkbox' => 'checkbox', 'number' => 'number', 'date' => 'date', 'time' => 'time', 'datetime-local' => 'datetime', 'hidden' => 'hidden' )[ is_string( $r['type'] ?? '' ) ? $r['type'] ?? '' : '' ] ?? 'text',
 				'label'   => $label,
 				'ph'      => '' !== $ph || ! $own ? $ph : $built[ $own ][2],
 				'on'      => $on ? 1 : 0,
 				'req'     => ! empty( $r['required'] ) ? 1 : 0,
-				'half'    => $on && 50 === (int) ( $r['width'] ?? 100 ) ? 1 : 0,
+				'width'   => $on ? (int) ( $r['width'] ?? 100 ) : 100,
+				'id'      => (string) $key,
+				'def'     => is_scalar( $r['default'] ?? '' ) ? (string) ( $r['default'] ?? '' ) : '',
+				'email'   => ! isset( $r['show_in_email'] ) || self::on( $r['show_in_email'] ) ? 1 : 0,
+				'fold'    => self::on( $r['optimized'] ?? '' ) ? 1 : 0,
 				'options' => implode( "\n", array_map( 'trim', $opt ) ),
 			);
 			$out[ $row['key'] ] = $row;

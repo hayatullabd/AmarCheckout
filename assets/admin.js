@@ -290,7 +290,20 @@ jQuery(function ($) {
 	}).on('change', '.ac-on', function () {
 		$(this).closest('.ac-row').toggleClass('ac-off', !this.checked);
 	}).on('change', '.ac-type', function () {
-		$(this).closest('.ac-body').find('.ac-opts').prop('hidden', this.value !== 'select' && this.value !== 'radio');
+		var type = this.value, $r = $(this).closest('.ac-row');
+		$r.find('[data-for]').each(function () { this.hidden = this.dataset.for.split(' ').indexOf(type) < 0; });
+		$r.find('.ac-rmeta').text($(this).find('option:selected').text());
+	}).on('change', '.ac-frow .ac-rn', function () {
+		// A new field gets its ID from the first label. Later labels leave the ID alone, or old orders would lose the link.
+		var $id = $(this).closest('.ac-row').find('.ac-fid[data-auto]'), id = this.value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36), all, i = 2, base = id;
+		if (!$id.length || !id) { return; }
+		all = $('.ac-fid').not($id).map(function () { return this.value; }).get();
+		while (all.indexOf(id) > -1) { id = base + '_' + i++; }
+		$id.val(id).removeAttr('data-auto').trigger('input');
+	}).on('input', '.ac-fid', function () {
+		var v = this.value.toLowerCase().replace(/[\s-]+/g, '_').replace(/[^a-z0-9_]/g, '');
+		if (v !== this.value) { this.value = v; }
+		$(this).removeAttr('data-auto').closest('.ac-f').find('code span').text(v);
 	});
 
 	/* paired inputs */
