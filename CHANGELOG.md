@@ -4,6 +4,13 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-28
+
+### Changed
+- Settings are arranged by what they are for. In a flow: Products, Offers, Order Form, Delivery & Payment, Design, and Link & Custom Code. No setting was removed and no value changes.
+- Discounts, coupons and the order bump are together under Offers. Settings that were hidden under "Advanced" and "General" moved to where they belong.
+- Plugin settings: Tracking comes first and shows what is connected. Orders, Address Autocomplete, Links & Search Engines, Custom Code, Updates, and Access & Data have a screen each.
+
 ## [1.32.0] - 2026-12-28
 
 ### Added
@@ -167,6 +174,7 @@ Notable changes to AmarCheckout. Versions follow [Semantic Versioning](https://s
 - First public release, with automatic updates from GitHub Releases.
 
 [Unreleased]: https://github.com/hayatullabd/AmarCheckout/compare/v1.25.0...HEAD
+[1.33.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.33.0
 [1.32.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.32.0
 [1.31.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.31.0
 [1.30.0]: https://github.com/hayatullabd/AmarCheckout/releases/tag/v1.30.0

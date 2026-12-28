@@ -219,6 +219,30 @@ def save_in_admin(s):
     same('saving without a change changes nothing', s.order()['total'], 870.0)
 
 
+def saving_changes_nothing(s):
+    """Every setting must be on a screen, or saving would empty it. Unusual values, so a lost one shows."""
+    site('settings', dict(TRACK, base='page', noindex=1, shop_manager=0, wipe=1, lead_days=33, max_orders=77, gmap='AIzaTest', css='.x{}', js='var x=1;', track=0, fb_ids='sku'))
+    s.open(deals=[FIX2], up_on=1, coupon_auto='ten', images=0, sticky=0, summary=0, remember=0, tab_anim=1, btn_lock=1, layout='one', badge_pos='name', block_hours=5, free_min=5000, ty_steps=1, ty_anim=0,
+           ty_phone='01700000000', thanks_url=SITE + '/shop/', co_css='.a{}', co_js='var a=1;', ty_css='.b{}', ty_js='var b=1;', width=700, radius=4, heading='Hi', btn_note='Note', texts={'pay': 'Pay here', 'ty_help': 'Help?', 'tab': 'Come back'})
+    before = site('dump')
+    c = s.browser.new_context(viewport={'width': 1300, 'height': 900})
+    c.add_cookies([{'name': k, 'value': v, 'url': SITE} for k, v in site('login').items()])
+    a = c.new_page()
+    a.on('pageerror', lambda e: s.errors.append(str(e)))
+    a.goto(f"{SITE}/wp-admin/admin.php?page=amarcheckout-flows&flow={s.at['flow']}&tab=products")
+    a.click('.ac-save')
+    a.wait_for_function("document.querySelector('.ac-state').textContent === 'Saved'")
+    a.goto(SITE + '/wp-admin/admin.php?page=amarcheckout-settings')
+    tabs = [u for u in a.eval_on_selector_all('.ac-global .ac-nav a', 'x => x.map(e => e.href)') if 'tab=updates' not in u]
+    for u in tabs:
+        a.goto(u)
+        a.click('button:has-text("Save Settings")')
+        a.wait_for_selector('.ac-note.ok[role=status]')
+    after = json.loads(json.dumps(site('dump')).replace('\\r\\n', '\\n'))  # Browsers send line ends their own way.
+    for part in before:
+        same('changed ' + part, {k: (v, after[part].get(k)) for k, v in before[part].items() if after[part].get(k) != v}, {})
+
+
 TRACK = {'fb': '123456789', 'fb_token': 'good', 'gtm': 'GTM-TEST1', 'ga': 'G-TEST1', 'tt': 'CTESTTESTTEST', 'track_all': 1}
 
 
@@ -327,7 +351,7 @@ def real_sales(s):
 
 
 TESTS = [plain_order, every_two, at_least_two, best_rule_and_free_delivery, add_button, coupon_bump_and_discount, coupon_instead_of_discount, upsell,
-         forged_total, mistakes_under_the_field, refresh_keeps_answers, page_is_light, incomplete_order, save_in_admin,
+         forged_total, mistakes_under_the_field, refresh_keeps_answers, page_is_light, incomplete_order, save_in_admin, saving_changes_nothing,
          tracking_of_a_flow, tracking_of_the_shop, meta_refuses, no_tracking_without_ids, real_sales]
 
 if __name__ == '__main__':

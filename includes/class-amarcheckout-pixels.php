@@ -349,7 +349,7 @@ class AmarCheckout_Pixels {
 		echo '<div class="ac-f"><label for="ac-' . esc_attr( $k ) . '">' . esc_html( $label ) . '</label><input type="text" id="ac-' . esc_attr( $k ) . '" name="set[' . esc_attr( $k ) . ']" value="' . esc_attr( $value ) . '" placeholder="' . esc_attr( $hint ) . '" spellcheck="false" autocomplete="off" ' . $attr . '><small>' . wp_kses( $help, array( 'b' => array() ) ) . '</small></div>'; // phpcs:ignore
 	}
 
-	/** Fields of the Integrations screen. $switch draws an on/off setting. */
+	/** Fields of the Tracking screen. $switch draws an on/off setting. */
 	public static function panel( $s, $switch ) {
 		$found = AmarCheckout_Track::found();
 		if ( $found ) {
@@ -357,7 +357,7 @@ class AmarCheckout_Pixels {
 			echo '<div class="ac-f"><div class="ac-note' . ( $both ? '' : ' ok' ) . '">Found on this site: ' . esc_html( implode( ', ', $found ) ) . '. ' . ( $both ? 'Use one or the other. When both have the same pixel or tag, every purchase counts twice.' : 'You can keep using it and leave the fields below empty, or fill them in and turn that plugin off.' ) . '</div></div>';
 		}
 		$switch( 'track_all', 'Track the whole shop', 'On: also product pages, Add to cart, the cart, the normal WooCommerce checkout and its orders. Off: only your flows.' );
-		echo '<h4 class="ac-sech">Meta (Facebook and Instagram)</h4>';
+		AmarCheckout_Settings::split( 'Meta (Facebook and Instagram)', (bool) $s['fb'] );
 		self::text( 'fb', 'Pixel ID', $s['fb'], '123456789012345', 'Sends PageView, ViewContent, AddToCart, InitiateCheckout and Purchase.', 'inputmode="numeric"' );
 		echo '<div class="ac-f"><label for="ac-fb_token">Conversions API access token</label><input type="password" id="ac-fb_token" name="set[fb_token]" value="" autocomplete="new-password" placeholder="' . ( $s['fb_token'] ? 'A token is saved. Type a new one to replace it.' : '' ) . '"><small>Your server then sends the same events too, so purchases arrive even when the browser blocks the pixel. Make the token in Events Manager, Settings, Conversions API. Meta counts each event once.</small></div>';
 		if ( $s['fb_token'] ) {
@@ -369,11 +369,11 @@ class AmarCheckout_Pixels {
 		}
 		echo '<div class="ac-f"><label for="ac-fb_test">Test event code</label><div class="ac-slugrow"><input type="text" id="ac-fb_test" name="set[fb_test]" value="' . esc_attr( $s['fb_test'] ) . '" placeholder="TEST12345" spellcheck="false" autocomplete="off"><button type="button" class="ac-btn ac-pixeltest">Send a test</button></div><small class="ac-pixelresult" role="status"></small><small>' . ( $s['fb_test'] ? '<b>Empty this when you are done.</b> While it is filled in, server events only show up under Test events.' : 'Only for testing. From Events Manager, Test events.' ) . '</small></div>';
 		echo '<div class="ac-f"><label for="ac-fb_ids">Product ID in your catalogue</label><select id="ac-fb_ids" name="set[fb_ids]"><option value="id">WooCommerce product ID</option><option value="sku" ' . selected( $s['fb_ids'], 'sku', false ) . '>SKU</option></select><small>Must be the same as in your Meta, Google or TikTok catalogue, for catalogue ads.</small></div>';
-		echo '<h4 class="ac-sech">Google</h4>';
+		AmarCheckout_Settings::split( 'Google', $s['gtm'] || $s['ga'] );
 		self::text( 'gtm', 'Tag Manager container ID', $s['gtm'], 'GTM-XXXXXXX', 'Loads your container and fills the data layer with view_item, add_to_cart, view_cart, begin_checkout and purchase, in the format of Google Analytics 4.' );
 		self::text( 'ga', 'Google tag ID', $s['ga'], 'G-XXXXXXX', 'Sends the same events straight to Google Analytics. Leave it empty when your Tag Manager container already has a Google Analytics tag.' );
-		echo '<h4 class="ac-sech">TikTok</h4>';
+		AmarCheckout_Settings::split( 'TikTok', (bool) $s['tt'] );
 		self::text( 'tt', 'Pixel ID', $s['tt'], 'CXXXXXXXXXXXXXXXXXXX', 'Sends ViewContent, AddToCart, InitiateCheckout and CompletePayment.' );
-		echo '<h4 class="ac-sech">Other tracking plugins</h4>';
+		AmarCheckout_Settings::split( 'Other tracking plugins' );
 	}
 }

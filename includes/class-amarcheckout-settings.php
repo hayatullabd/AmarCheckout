@@ -29,9 +29,19 @@ class AmarCheckout_Settings {
 
 	public static function tabs() {
 		return array(
-			'Flow Settings' => array( 'general' => array( 'General', 'gear', 'Defaults for every flow and step.' ), 'permalink' => array( 'Permalink', 'link', 'Choose how the links of your steps look.' ), 'roles' => array( 'User Role Manager', 'user', 'Choose who can open AmarCheckout.' ) ),
-			'Integrations'  => array( 'pixels' => array( 'Integrations', 'chart', 'Tracking for your flows and your shop. No other tracking plugin is needed.' ) ),
-			'Utilities'     => array( 'scripts' => array( 'Global CSS & Scripts', 'code', 'Added to every step of every flow.' ), 'updates' => array( 'Updates', 'import', 'A new version goes to your test site first, and to all other sites after you approve it.' ), 'advanced' => array( 'Advanced', 'grid', '' ) ),
+			'Selling' => array(
+				'pixels' => array( 'Tracking', 'chart', 'Meta, Google and TikTok for your flows and your shop. No other tracking plugin is needed.' ),
+				'orders' => array( 'Orders', 'cart', 'For the orders of every flow.' ),
+				'maps'   => array( 'Address Autocomplete', 'form', 'Google suggests areas while customers type their address.' ),
+			),
+			'Site'    => array(
+				'permalink' => array( 'Links & Search Engines', 'link', 'How the links of your steps look, and whether Google may show them.' ),
+				'scripts'   => array( 'Custom Code', 'code', 'Added to every step of every flow.' ),
+			),
+			'Plugin'  => array(
+				'updates' => array( 'Updates', 'import', 'A new version goes to your test site first, and to all other sites after you approve it.' ),
+				'roles'   => array( 'Access & Data', 'user', 'Who can open AmarCheckout, and what happens when you delete it.' ),
+			),
 		);
 	}
 
@@ -45,11 +55,15 @@ class AmarCheckout_Settings {
 		$s   = self::get();
 		$msg = 'saved';
 		switch ( $tab ) {
-			case 'general':
-				$s['noindex']   = empty( $in['noindex'] ) ? 0 : 1;
-				$s['lead_days'] = min( 3650, absint( $in['lead_days'] ?? 60 ) );
+			case 'orders':
+				$s['lead_days']  = min( 3650, absint( $in['lead_days'] ?? 60 ) );
+				$s['max_orders'] = min( 10000, absint( $in['max_orders'] ?? 40 ) );
+				break;
+			case 'maps':
+				$s['gmap'] = preg_replace( '/[^A-Za-z0-9_-]/', '', $in['gmap'] ?? '' );
 				break;
 			case 'permalink':
+				$s['noindex'] = empty( $in['noindex'] ) ? 0 : 1;
 				$base = sanitize_title( $in['base'] ?? '' );
 				if ( '' === $base || ! preg_match( '/^[a-z][a-z0-9-]*$/', $base ) || in_array( $base, array( 'shop', 'product', 'product-category', 'cart', 'checkout', 'category', 'tag', 'author', 'feed', 'search', 'comments', 'wp-admin', 'wp-content', 'wp-includes', 'wp-json' ), true ) || get_page_by_path( $base ) ) {
 					$msg = 'base';
@@ -59,11 +73,11 @@ class AmarCheckout_Settings {
 				break;
 			case 'roles':
 				$s['shop_manager'] = empty( $in['shop_manager'] ) ? 0 : 1;
+				$s['wipe']         = empty( $in['wipe'] ) ? 0 : 1;
 				break;
 			case 'pixels':
 				$s['track'] = empty( $in['track'] ) ? 0 : 1;
 				$s = AmarCheckout_Pixels::save( $s, $in );
-				$s['gmap'] = preg_replace( '/[^A-Za-z0-9_-]/', '', $in['gmap'] ?? '' );
 				break;
 			case 'scripts':
 				if ( AmarCheckout_Guard::can_code() ) {
@@ -73,10 +87,6 @@ class AmarCheckout_Settings {
 				break;
 			case 'updates':
 				$msg = AmarCheckout_Updates::save( $in );
-				break;
-			case 'advanced':
-				$s['wipe']       = empty( $in['wipe'] ) ? 0 : 1;
-				$s['max_orders'] = min( 10000, absint( $in['max_orders'] ?? 40 ) );
 		}
 		update_option( 'amarco_settings', $s, true );
 		wp_safe_redirect( admin_url( 'admin.php?page=amarcheckout-settings&tab=' . $tab . '&done=' . $msg ) );
@@ -130,8 +140,10 @@ class AmarCheckout_Settings {
 		foreach ( self::tabs() as $g ) {
 			$all += $g;
 		}
-		$tab  = sanitize_key( $_GET['tab'] ?? 'general' ); // phpcs:ignore
-		$tab  = isset( $all[ $tab ] ) ? $tab : 'general';
+		$tab   = sanitize_key( $_GET['tab'] ?? 'pixels' ); // phpcs:ignore
+		$moved = array( 'general' => 'orders', 'advanced' => 'roles' ); // Links from before 1.33.0.
+		$tab   = $moved[ $tab ] ?? $tab;
+		$tab   = isset( $all[ $tab ] ) ? $tab : 'pixels';
 		$s    = self::get();
 		$done = sanitize_key( $_GET['done'] ?? '' ); // phpcs:ignore
 		$icon = array( 'AmarCheckout_Admin', 'icon' );
@@ -155,35 +167,41 @@ class AmarCheckout_Settings {
 			echo '<div class="ac-f ac-f-switch"><label class="ac-switch"><input type="checkbox" name="set[' . esc_attr( $k ) . ']" value="1" ' . checked( $s[ $k ], 1, false ) . '><i></i><span>' . esc_html( $label ) . '</span></label><small>' . esc_html( $help ) . '</small></div>';
 		};
 		switch ( $tab ) {
-			case 'general':
-				$switch( 'noindex', 'Disallow search engines from indexing steps', 'Google will not show your checkout pages. Thank you pages are never indexed.' );
+			case 'orders':
 				echo '<div class="ac-f"><label for="ac-leaddays">Delete incomplete orders after (days)</label><input type="number" min="0" max="3650" id="ac-leaddays" name="set[lead_days]" value="' . (int) $s['lead_days'] . '"><small>Counted from the last time the customer was seen. 0 = never. WooCommerce orders are not touched.</small></div>';
+				echo '<div class="ac-f"><label for="ac-max">Most orders from one internet connection in 10 minutes</label><input type="number" min="0" max="10000" id="ac-max" name="set[max_orders]" value="' . (int) $s['max_orders'] . '"><small>Stops floods of fake orders. Many mobile customers can share one connection, so keep it well above your busiest 10 minutes. 0 = no limit.</small></div>';
+				break;
+			case 'maps':
+				echo '<div class="ac-f"><label for="ac-gmap">Google API key</label><div class="ac-slugrow"><input type="text" id="ac-gmap" name="set[gmap]" value="' . esc_attr( $s['gmap'] ) . '" placeholder="AIza..." spellcheck="false" autocomplete="off"><button type="button" class="ac-btn ac-maptest" data-key="' . esc_attr( $s['gmap'] ) . '">Test key</button></div><small class="ac-mapresult" role="status"></small><small>In Google Cloud, turn on billing, then enable <b>Maps JavaScript API</b> and <b>Places API (New)</b>. Limit the key to this website: <code>' . esc_html( wp_parse_url( home_url(), PHP_URL_HOST ) ) . '/*</code>, because visitors can see it. Then turn it on in each flow under Order Form, Form Options.</small></div>';
 				break;
 			case 'permalink':
 				echo '<div class="ac-f"><label for="ac-base">Step base</label><div class="ac-slug"><span>' . esc_html( home_url( '/' ) ) . '</span><input type="text" id="ac-base" name="set[base]" value="' . esc_attr( $s['base'] ) . '" spellcheck="false" required><span>/your-slug/</span></div><small>Every checkout page and thank you page uses this. Old links send visitors to the new ones, so running ads keep working.</small></div>';
 				if ( ! get_option( 'permalink_structure' ) ) {
 					echo '<div class="ac-note">This site uses plain links. In WordPress, open Settings, Permalinks and choose Post name, or slugs will not be used.</div>';
 				}
+				self::split( 'Search engines' );
+				$switch( 'noindex', 'Disallow search engines from indexing steps', 'Google will not show your checkout pages. Thank you pages are never indexed.' );
 				break;
 			case 'roles':
 				$switch( 'shop_manager', 'Shop managers can use AmarCheckout', 'They can edit flows and see orders and incomplete orders. Administrators always have access.' );
+				self::split( 'When you delete the plugin' );
+				$switch( 'wipe', 'Delete AmarCheckout data when the plugin is deleted', 'Off is safer: your flows and steps come back if you install the plugin again. WooCommerce orders are never deleted.' );
 				break;
 			case 'pixels':
 				AmarCheckout_Pixels::panel( $s, $switch );
 				$switch( 'track', 'Work with tracking plugins', 'Pixel Cat, PixelYourSite, GTM4WP and others see your order form as the WooCommerce checkout, with the preselected package. The thank you page always counts as the order page.' );
-				echo '<h4 class="ac-sech">Google Maps</h4>';
-				echo '<div class="ac-f"><label for="ac-gmap">Google Address Autocomplete: API key</label><div class="ac-slugrow"><input type="text" id="ac-gmap" name="set[gmap]" value="' . esc_attr( $s['gmap'] ) . '" placeholder="AIza..." spellcheck="false" autocomplete="off"><button type="button" class="ac-btn ac-maptest" data-key="' . esc_attr( $s['gmap'] ) . '">Test key</button></div><small class="ac-mapresult" role="status"></small><small>In Google Cloud, turn on billing, then enable <b>Maps JavaScript API</b> and <b>Places API (New)</b>. Limit the key to this website: <code>' . esc_html( wp_parse_url( home_url(), PHP_URL_HOST ) ) . '/*</code>, because visitors can see it. Then turn it on in each flow under Checkout Form, Form Settings.</small></div>';
 				break;
 			case 'scripts':
 				echo '<div class="ac-f"><label for="ac-js">Global JavaScript</label><textarea class="ac-codebox" id="ac-js" name="set[js]" rows="9" spellcheck="false">' . esc_textarea( $s['js'] ) . '</textarea><small>Without the script tags.</small></div><div class="ac-f"><label for="ac-css">Global CSS</label><textarea class="ac-codebox" id="ac-css" name="set[css]" rows="9" spellcheck="false">' . esc_textarea( $s['css'] ) . '</textarea></div>';
 				break;
 			case 'updates':
 				AmarCheckout_Updates::panel();
-				break;
-			case 'advanced':
-				echo '<div class="ac-f"><label for="ac-max">Most orders from one internet connection in 10 minutes</label><input type="number" min="0" max="10000" id="ac-max" name="set[max_orders]" value="' . (int) $s['max_orders'] . '"><small>Stops floods of fake orders. Many mobile customers can share one connection, so keep it well above your busiest 10 minutes. 0 = no limit.</small></div>';
-				$switch( 'wipe', 'Delete AmarCheckout data when the plugin is deleted', 'Off is safer: your flows and steps come back if you install the plugin again. WooCommerce orders are never deleted.' );
 		}
 		echo '</div></section></div></form>';
+	}
+
+	/** Ends the current card and starts the next one. $on shows whether a connection is set up; null shows nothing. */
+	public static function split( $title, $on = null ) {
+		echo '</div></section><section class="ac-card"><header class="ac-splith"><h3>' . esc_html( $title ) . '</h3>' . ( null === $on ? '' : '<span class="ac-pill' . ( $on ? ' on">Connected' : ' off">Not set up' ) . '</span>' ) . '</header><div class="ac-body">';
 	}
 }

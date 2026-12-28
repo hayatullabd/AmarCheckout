@@ -309,17 +309,21 @@ class AmarCheckout_Admin {
 	/** Menus per step, the way the steps are listed on the flow screen. A string is a single item, an array a group. */
 	private static function tabs() {
 		return array(
-			'checkout' => array( 'Checkout Settings', array(
-				array( 'Products', 'box', array( 'products' => 'Products', 'deals' => 'Quantity Discounts', 'coupon' => 'Auto Apply Coupon', 'options' => 'Product Options' ) ),
-				array( 'Order Bumps', 'plusbox', 'bump' ),
-				array( 'Checkout Form', 'form', array( 'form' => 'Form Settings', 'fields' => 'Field Editor', 'heading' => 'Form Headings', 'button' => 'Place Order Button' ) ),
+			'checkout' => array( 'Checkout', array(
+				array( 'Products', 'box', 'products' ),
+				array( 'Offers', 'plusbox', array( 'deals' => 'Quantity Discounts', 'coupon' => 'Coupons', 'bump' => 'Order Bump' ) ),
+				array( 'Order Form', 'form', array( 'fields' => 'Fields', 'form' => 'Form Options', 'button' => 'Order Button', 'heading' => 'Texts & Messages' ) ),
 				array( 'Delivery & Payment', 'truck', 'delivery' ),
 				array( 'Design', 'brush', 'design' ),
-				array( 'Settings', 'cog', array( 'adv' => 'Advanced', 'gen' => 'General' ) ),
+				array( 'Link & Custom Code', 'link', 'gen' ),
 			) ),
-			'upsell'   => array( 'Upsell Settings', array( array( 'Offer', 'up', 'upsell' ) ) ),
-			'thankyou' => array( 'Thank You Settings', array( array( 'Settings', 'cog', array( 'thanks' => 'Options', 'tyadv' => 'Advanced', 'tygen' => 'General' ) ) ) ),
-			'flow'     => array( 'Flow Settings', array( array( 'Orders', 'cart', 'more' ), array( 'Pages', 'link', 'pages' ), array( 'General', 'cog', 'flowgen' ) ) ),
+			'upsell'   => array( 'Upsell', array( array( 'Offer', 'up', 'upsell' ) ) ),
+			'thankyou' => array( 'Thank You Page', array(
+				array( 'Page Options', 'cog', 'thanks' ),
+				array( 'Texts', 'form', 'tyadv' ),
+				array( 'Link & Custom Code', 'link', 'tygen' ),
+			) ),
+			'flow'     => array( 'This Flow', array( array( 'Order Rules', 'cart', 'more' ), array( 'Pages & Shortcodes', 'link', 'pages' ), array( 'Test, Copy & Delete', 'cog', 'flowgen' ) ) ),
 		);
 	}
 
@@ -339,6 +343,8 @@ class AmarCheckout_Admin {
 		self::$flow = AmarCheckout_Flow::get( $id );
 		$tab        = sanitize_key( $_GET['tab'] ?? 'steps' ); // phpcs:ignore
 		$all        = self::tab_steps();
+		$moved      = array( 'options' => 'products', 'adv' => 'design' ); // Links from before 1.33.0.
+		$tab        = $moved[ $tab ] ?? $tab;
 		$tab  = isset( $all[ $tab ] ) ? $tab : 'steps';
 		$live = 'publish' === $post->post_status;
 		$page = AmarCheckout_Pages::get( $id, 'checkout' );
@@ -623,6 +629,9 @@ class AmarCheckout_Admin {
 		self::card( 'Products', 'Each row is a package customers can pick. Leave the price empty to use the product price. For a variable product, add each variation as its own row.', function () {
 			self::rows( self::$flow['offers'], 'offer_row', array(), 'Add product', '<span>Product</span><span>Default</span><span>Pieces</span><span>Price</span><span>Discount</span>' );
 		} );
+		self::card( 'How customers choose', '', function () {
+			self::fields_of( array( 'mode', 'qty', 'images', 'badge_pos' ) );
+		} );
 	}
 
 	private static function panel_deals() {
@@ -630,7 +639,7 @@ class AmarCheckout_Admin {
 			self::field( 'deal_on' );
 			self::rows( self::$flow['deals'], 'deal_row', array( 'by' => 'every', 'min' => '', 'type' => 'fixed', 'val' => '' ), 'Add discount', '<span>When</span><span>Number</span><span>Customer gets</span><span>Discount</span>' );
 			if ( ! self::$flow['qty'] && 'multi' !== self::$flow['mode'] ) {
-				echo '<div class="ac-f"><div class="ac-note">Customers of this flow choose one package and cannot change the quantity. Turn on "Let the customer change quantity" in Product Options, or count pieces.</div></div>';
+				echo '<div class="ac-f"><div class="ac-note">Customers of this flow choose one package and cannot change the quantity. Turn on "Let the customer change quantity" under Products, or count pieces.</div></div>';
 			}
 			self::fields_of( array( 'deal_count', 'deal_note', 'deal_coupon' ) );
 		} );
@@ -640,35 +649,31 @@ class AmarCheckout_Admin {
 	}
 
 	private static function panel_coupon() {
-		self::card( 'Auto Apply Coupon', '', function () {
-			self::field( 'coupon_auto' );
-		} );
-	}
-
-	private static function panel_options() {
-		self::card( 'Product Options', '', function () {
-			self::fields_of( array( 'mode', 'qty', 'badge_pos' ) );
+		self::card( 'Coupons', 'Make the coupons themselves in WooCommerce, under Marketing.', function () {
+			self::fields_of( array( 'coupon_on', 'coupon_auto' ) );
 		} );
 	}
 
 	private static function panel_bump() {
-		self::card( 'Order Bumps', 'The customer adds this item with one tick before ordering.', function () {
+		self::card( 'Order Bump', 'The customer adds this item with one tick before ordering.', function () {
 			self::fields_of( array( 'bump_on', 'bump_product', 'bump_price', 'bump_dtype', 'bump_dval', 'bump_title', 'bump_text' ) );
 		} );
 	}
 
 	private static function panel_form() {
-		self::card( 'Form Settings', '', function () {
-			self::fields_of( array( 'coupon_on', 'gmap' ) );
+		self::card( 'Customer details', '', function () {
+			self::fields_of( array( 'bd_phone', 'remember', 'gmap' ) );
 			if ( self::$flow['gmap'] && ! AmarCheckout_Settings::get( 'gmap' ) ) {
-				echo '<div class="ac-f"><div class="ac-note">Address autocomplete is on, but there is no Google API key yet, so customers see the normal address box. <a href="' . esc_url( admin_url( 'admin.php?page=amarcheckout-settings&tab=pixels' ) ) . '">Add the key</a></div></div>';
+				echo '<div class="ac-f"><div class="ac-note">Address autocomplete is on, but there is no Google API key yet, so customers see the normal address box. <a href="' . esc_url( admin_url( 'admin.php?page=amarcheckout-settings&tab=maps' ) ) . '">Add the key</a></div></div>';
 			}
-			self::fields_of( array( 'remember', 'bd_phone', 'summary', 'sticky', 'layout' ) );
+		} );
+		self::card( 'Order summary', '', function () {
+			self::field( 'summary' );
 		} );
 	}
 
 	private static function panel_fields() {
-		self::card( 'Field Editor', 'Drag to change the order. Answers to your own fields appear in the order, the order email and the thank you page.', function () {
+		self::card( 'Fields', 'Drag to change the order. Answers to your own fields appear in the order, the order email and the thank you page.', function () {
 			self::rows( self::$flow['fields'], 'field_row', array( 'key' => '__k__', 'type' => 'text', 'label' => '', 'ph' => '', 'on' => 1, 'req' => 0, 'options' => '', 'id' => '', 'width' => 100, 'def' => '', 'min' => '', 'max' => '', 'email' => 1, 'fold' => 0 ), 'Add field', '<span>Label</span><span>Type</span><span>Enable</span><span>Required</span>' );
 		} );
 	}
@@ -691,20 +696,23 @@ class AmarCheckout_Admin {
 
 	private static function panel_heading() {
 		self::elementor_note();
-		self::card( 'Form Headings', 'Empty a box to go back to the original text.', function () {
+		self::card( 'Headings', '', function () {
 			self::fields_of( array( 'heading', 'subheading' ) );
+		} );
+		self::card( 'Words in the form', 'Empty a box to go back to the original text.', function () {
 			self::texts_of( array( 'delivery', 'pay', 'cod', 'charge', 'total', 'free', 'soldout', 'coupon_ask', 'coupon', 'coupon_btn', 'discount', 'ship_wait' ) );
 		} );
-		self::card( 'Validation Error Messages', '{field} becomes the field label, {limits} the lowest and highest value.', function () {
+		self::card( 'Error messages', '{field} becomes the field label, {limits} the lowest and highest value.', function () {
 			self::texts_of( array( 'required', 'range', 'phone', 'email', 'offer', 'shipping', 'ship_none', 'ship_new', 'payment', 'coupon_bad', 'stock', 'changed', 'repeat', 'busy', 'failed', 'network' ) );
 		} );
 	}
 
 	private static function panel_button() {
 		self::elementor_note();
-		self::card( 'Place Order Button', '', function () {
-			self::fields_of( array( 'button', 'btn_lock', 'btn_total', 'btn_note' ) );
+		self::card( 'Order Button', '', function () {
+			self::field( 'button' );
 			self::texts_of( array( 'sending' ) );
+			self::fields_of( array( 'btn_note', 'btn_total', 'btn_lock', 'sticky' ) );
 		} );
 	}
 
@@ -763,14 +771,15 @@ class AmarCheckout_Admin {
 
 	private static function panel_design() {
 		self::elementor_note();
-		self::card( 'Design', '', function () {
-			self::fields_of( array( 'accent', 'btn_bg', 'btn_color', 'bg', 'ink', 'line', 'radius', 'font', 'btn_font', 'width' ), true );
+		self::card( 'Colours', '', function () {
+			self::fields_of( array( 'accent', 'btn_bg', 'btn_color', 'bg', 'ink', 'line' ), true );
 		} );
-	}
-
-	private static function panel_adv() {
-		self::card( 'Advanced', '', function () {
-			self::fields_of( array( 'images', 'tab_anim' ) );
+		self::card( 'Size and layout', '', function () {
+			self::fields_of( array( 'layout' ) );
+			self::fields_of( array( 'width', 'radius', 'font', 'btn_font' ), true );
+		} );
+		self::card( 'Browser tab', '', function () {
+			self::field( 'tab_anim' );
 			self::texts_of( array( 'tab' ) );
 		} );
 	}
@@ -789,11 +798,17 @@ class AmarCheckout_Admin {
 		echo '</div>';
 	}
 
-	private static function panel_gen() {
-		self::card( 'General', '', function () {
-			self::slug_field( 'checkout' );
-			self::fields_of( array( 'co_js', 'co_css' ) );
+	private static function link_and_code( $kind, $x ) {
+		self::card( 'Link', '', function () use ( $kind ) {
+			self::slug_field( $kind );
 		} );
+		self::card( 'Custom code', 'Only for this step. Code for every step is under Settings, Custom Code.', function () use ( $x ) {
+			self::fields_of( array( $x . '_css', $x . '_js' ) );
+		} );
+	}
+
+	private static function panel_gen() {
+		self::link_and_code( 'checkout', 'co' );
 	}
 
 	private static function panel_upsell() {
@@ -804,38 +819,39 @@ class AmarCheckout_Admin {
 	}
 
 	private static function panel_thanks() {
-		self::card( 'Options', '', function () {
-			self::fields_of( array( 'ty_on', 'ty_anim', 'ty_steps', 'ty_sum', 'ty_info' ) );
+		self::card( 'What the page shows', '', function () {
+			self::fields_of( array( 'ty_on', 'ty_sum', 'ty_info', 'ty_steps', 'ty_anim' ) );
 		} );
-		self::card( 'Contact Buttons', '', function () {
+		self::card( 'Contact buttons', '', function () {
 			self::fields_of( array( 'ty_phone', 'ty_whatsapp', 'ty_btn', 'ty_url' ), true );
 		} );
-	}
-
-	private static function panel_tyadv() {
-		self::card( 'Advanced', '', function () {
-			self::fields_of( array( 'ty_title', 'ty_text' ) );
-			self::texts_of( array( 'ty_number', 'ty_copy', 'ty_copied', 'ty_s1', 'ty_s2', 'ty_s3', 'ty_order', 'ty_who', 'ty_help', 'ty_call', 'ty_wa' ) );
+		self::card( 'Use another page instead', '', function () {
 			self::fields_of( array( 'ty_redirect', 'thanks_url' ) );
 		} );
 	}
 
-	private static function panel_tygen() {
-		self::card( 'General', '', function () {
-			self::slug_field( 'thankyou' );
-			self::fields_of( array( 'ty_js', 'ty_css' ) );
+	private static function panel_tyadv() {
+		self::card( 'Message', '', function () {
+			self::fields_of( array( 'ty_title', 'ty_text' ) );
+		} );
+		self::card( 'Words on the page', 'Empty a box to go back to the original text.', function () {
+			self::texts_of( array( 'ty_number', 'ty_copy', 'ty_copied', 'ty_s1', 'ty_s2', 'ty_s3', 'ty_order', 'ty_who', 'ty_help', 'ty_call', 'ty_wa' ) );
 		} );
 	}
 
+	private static function panel_tygen() {
+		self::link_and_code( 'thankyou', 'ty' );
+	}
+
 	private static function panel_more() {
-		self::card( 'Orders', '', function () {
+		self::card( 'Order Rules', '', function () {
 			self::fields_of( array( 'capture', 'block_hours' ) );
 		} );
 	}
 
 	private static function panel_pages() {
 		$id = self::$flow['id'];
-		self::card( 'Pages', 'A flow has its own steps. If you want to sell from a page you already have, choose it here and add the AmarCheckout widget or the shortcode to it.', function () use ( $id ) {
+		self::card( 'Pages & Shortcodes', 'A flow has its own steps. If you want to sell from a page you already have, choose it here and add the AmarCheckout widget or the shortcode to it.', function () use ( $id ) {
 			foreach ( AmarCheckout_Pages::KINDS as $kind => $label ) {
 				$page = AmarCheckout_Pages::get( $id, $kind );
 				$own  = $page && AmarCheckout_Pages::TYPE === $page->post_type;
@@ -850,7 +866,7 @@ class AmarCheckout_Admin {
 
 	private static function panel_flowgen() {
 		$id = self::$flow['id'];
-		self::card( 'General', '', function () use ( $id ) {
+		self::card( 'Test, Copy & Delete', '', function () use ( $id ) {
 			echo '<div class="ac-f ac-inline"><a class="ac-btn" target="_blank" href="' . esc_url( add_query_arg( 'amarco_preview', $id, home_url( '/' ) ) ) . '">Open test form</a><a class="ac-btn" href="' . esc_url( AmarCheckout_Tools::action_url( 'copy', $id ) ) . '">Duplicate</a><a class="ac-btn" href="' . esc_url( AmarCheckout_Tools::action_url( 'export', $id ) ) . '">Export</a><a class="ac-btn ac-red" href="' . esc_url( AmarCheckout_Tools::action_url( 'trash', $id ) ) . '">Move to trash</a></div>';
 		} );
 	}

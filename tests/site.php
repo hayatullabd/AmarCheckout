@@ -131,6 +131,15 @@ switch ( $do ) {
 		echo wp_json_encode( array( 'states' => AmarCheckout_Sales::states( '', 0 ), 'campaigns' => AmarCheckout_Sales::campaigns( '', 0 ), 'ready' => AmarCheckout_Sales::ready() ) );
 		break;
 
+	case 'dump': // Everything that is saved.
+		$ids = get_option( 'amarco_test_ids' );
+		$f   = get_post_meta( $ids['flow'], '_amarco', true );
+		ksort( $f );
+		$s = AmarCheckout_Settings::get();
+		ksort( $s );
+		echo wp_json_encode( array( 'flow' => $f, 'settings' => $s ) );
+		break;
+
 	case 'login': // Cookies of the administrator, so no password is needed.
 		$end = time() + DAY_IN_SECONDS;
 		echo wp_json_encode( array( AUTH_COOKIE => wp_generate_auth_cookie( 1, $end, 'auth' ), LOGGED_IN_COOKIE => wp_generate_auth_cookie( 1, $end, 'logged_in' ) ) );
